@@ -1780,6 +1780,47 @@ function fillOut(P, I, dirs, rounds = 24, lab0) {
   P.set(best.P); if (best.left && best.left < 400) { const n = tidy(P, I, dirs, lab0); if (n >= best.left) P.set(best.P); else { const Ms = dirs.map(d => tops(P, I, d, cell)); best.masks = Ms.map((M, q) => { const m = new Uint8Array(nt); for (let t = 0; t < nt; t++) if ((!lab0 || lab0[t] === q) && (P[3 * I[3 * t] + 2] < low || clearAt(M, I, t, ds))) m[t] = 1; return m; }); best.bad = []; for (let t = 0; t < nt; t++) if (!best.masks.some(m => m[t])) best.bad.push(t); best.left = best.bad.length; trail.push(best.left); } }
   return { trail, bad: best.bad, masks: best.masks, first: first / nt * 100, left: best.left / nt * 100 };
 }
+// the last look at a finished surface, on two different maps. Where something still catches, the skin around it gives way until it is clear.
+// relabel: near a parting line a facet may also go over to the neighbouring part
+function caught(P, I, lab, dirs, sure) {
+  let low = 1e9; for (let i = 2; i < P.length; i += 3) if (P[i] < low) low = P[i]; low += 4.5; const nt = I.length / 3, c0 = cellFor(P), out = new Uint8Array(nt), who = new Map(), clear = []; let n = 0;
+  for (const cell of sure ? [c0, c0 * 0.83] : [c0]) { const ds = disc((REL_TOL + (sure ? 0.02 : 0)) / cell); dirs.forEach((d, q) => { const M = tops(P, I, d, cell, true); clear.push([q, t => clearAt(M, I, t, ds)]);
+    for (let t = 0; t < nt; t++) if (lab[t] === q && P[3 * I[3 * t] + 2] >= low && !clearAt(M, I, t, ds)) { if (!out[t]) n++; out[t] = 1; const a = I[3 * t], b = I[3 * t + 1], e = I[3 * t + 2], k = M.own[Math.round((M.V[a] + M.V[b] + M.V[e]) / 3) * M.gx + Math.round((M.U[a] + M.U[b] + M.U[e]) / 3)]; if (k >= 0) who.set(t, k); } }); }
+  return { n, out, who, low, may: (t, q) => clear.every(([u, f]) => u !== q || f(t)) };
+}
+// one spot: small changes to the skin around it are tried on a piece of the map, the smallest one that clears it stays
+function mender(P, I, lab, dirs, from, L, c) {
+  const nt = I.length / 3, cells = [cellFor(P), cellFor(P) * 0.83], fr = dirs.map(pullFrame);
+  const near = (seeds, R) => { const D = new Map(seeds.map(v => [v, 0])), Q = seeds.slice(); for (let h = 0; h < Q.length; h++) { const v = Q[h], d = D.get(v); for (let e = c[v]; e < c[v + 1]; e++) { const u = L[e], g = d + hyp(P[3 * u] - P[3 * v], P[3 * u + 1] - P[3 * v + 1], P[3 * u + 2] - P[3 * v + 2]); if (g < R && !(D.get(u) <= g)) { D.set(u, g); Q.push(u); } } } return D; };
+  return (spot, low, round) => {
+    const RM = 9, m = spot.m, W = RM + 4, wins = dirs.map((d, q) => { const [ex, ey] = fr[q], uc = m[0] * ex[0] + m[1] * ex[1] + m[2] * ex[2], vc = m[0] * ey[0] + m[1] * ey[1] + m[2] * ey[2], F = [], vs = new Set(); for (let t = 0; t < nt; t++) { let a = 1e9, b = -1e9, e = 1e9, g = -1e9; for (let k = 0; k < 3; k++) { const v = 3 * I[3 * t + k], u = P[v] * ex[0] + P[v + 1] * ex[1] + P[v + 2] * ex[2] - uc, w = P[v] * ey[0] + P[v + 1] * ey[1] + P[v + 2] * ey[2] - vc; if (u < a) a = u; if (u > b) b = u; if (w < e) e = w; if (w > g) g = w; } if (b > -W && a < W && g > -W && e < W) { F.push(t); for (let k = 0; k < 3; k++) vs.add(I[3 * t + k]); } } return { d, q, ex, ey, uc, vc, F, vs: [...vs], own: F.filter(t => lab[t] === q) }; }).filter(w => w.own.length);
+    const U = new Float32Array(P.length / 3), V = new Float32Array(P.length / 3), Z = new Float32Array(P.length / 3);
+    const count = lim => { let n = 0; for (const w of wins) { for (const cell of cells) { const g = Math.ceil(2 * W / cell) + 1, top = new Float32Array(g * g).fill(-1e9), ds = disc((REL_TOL + 0.02) / cell), { d, ex, ey, uc, vc } = w, uo = Math.round((uc - W) / cell), vo = Math.round((vc - W) / cell); // same map points as the whole map
+        for (const v of w.vs) { const x = P[3 * v], y = P[3 * v + 1], z = P[3 * v + 2]; U[v] = (x * ex[0] + y * ex[1] + z * ex[2]) / cell - uo; V[v] = (x * ey[0] + y * ey[1] + z * ey[2]) / cell - vo; Z[v] = x * d[0] + y * d[1] + z * d[2]; }
+        for (const t of w.F) { const a = I[3 * t], b = I[3 * t + 1], e = I[3 * t + 2], x0 = U[a], y0 = V[a], x1 = U[b], y1 = V[b], x2 = U[e], y2 = V[e], den = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2); if (den < 1e-9 && den > -1e-9) continue; const i0 = Math.max(0, Math.ceil(Math.min(x0, x1, x2) - 1e-6)), i1 = Math.min(g - 1, Math.floor(Math.max(x0, x1, x2) + 1e-6)), j0 = Math.max(0, Math.ceil(Math.min(y0, y1, y2) - 1e-6)), j1 = Math.min(g - 1, Math.floor(Math.max(y0, y1, y2) + 1e-6)); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const l = ((y1 - y2) * (i - x2) + (x2 - x1) * (j - y2)) / den, k = ((y2 - y0) * (i - x2) + (x0 - x2) * (j - y2)) / den; if (l < -1e-5 || k < -1e-5 || l + k > 1.00001) continue; const h = l * Z[a] + k * Z[b] + (1 - l - k) * Z[e]; if (h > top[j * g + i]) top[j * g + i] = h; } }
+        for (const t of w.own) { const a = I[3 * t], b = I[3 * t + 1], e = I[3 * t + 2]; if (P[3 * a + 2] < low) continue; const i = Math.round((U[a] + U[b] + U[e]) / 3), j = Math.round((V[a] + V[b] + V[e]) / 3), h = (Z[a] + Z[b] + Z[e]) / 3 + 0.04; if (i < 3 || j < 3 || i > g - 4 || j > g - 4) continue; let ok = false; for (const [x, y] of ds) if (top[(j + y) * g + i + x] <= h) { ok = true; break; } if (!ok && ++n >= lim) return n; } } } return n; };
+    let left = count(1e9); if (!left) return; const T3 = [0, 1, 2].map(e => I[3 * spot.t + e]), B3 = [0, 1, 2].map(e => I[3 * spot.by + e]), seeds = [T3, B3, [T3[0]], [T3[1]], [T3[2]], [B3[0]], [B3[1]], [B3[2]], T3][round], first = [0, 0, 0, 0, 0, 0, 0, 0, 12][round], D = near(seeds, RM), all = [...D.keys()].filter(v => v >= from && P[3 * v + 2] >= low - 1.5), was = new Map(all.map(v => [v, [P[3 * v], P[3 * v + 1], P[3 * v + 2]]])), back = () => { for (const [v, x] of was) { P[3 * v] = x[0]; P[3 * v + 1] = x[1]; P[3 * v + 2] = x[2]; } };
+    const a = T3.map(v => [P[3 * v], P[3 * v + 1], P[3 * v + 2]]), N = unit3(cross3([0, 1, 2].map(e => a[1][e] - a[0][e]), [0, 1, 2].map(e => a[2][e] - a[0][e]))), ways = [N, N.map(q => -q), ...dirs, ...fr.flat(), ...fr.flat().map(d => d.map(q => -q))]; let win = null, size = 0;
+    const set = (v, x, y, z) => { P[3 * v] = x; P[3 * v + 1] = y; if (was.get(v)[2] > 0.01) P[3 * v + 2] = Math.max(0.01, z); else if (was.get(v)[2] < -0.01) P[3 * v + 2] = Math.min(-0.01, z); };
+    const test = () => { const n = count(left + 1); if (n < left || win && n === left) { let s = 0; for (const [v, x] of was) s += hyp(P[3 * v] - x[0], P[3 * v + 1] - x[1], P[3 * v + 2] - x[2]); if (n < left || s < size) { left = n; size = s; win = new Map(all.map(v => [v, [P[3 * v], P[3 * v + 1], P[3 * v + 2]]])); } } };
+    for (const R of [1.2, 2, 3.2, 5, RM]) { const at = all.filter(v => D.get(v) < R); if (!at.length) continue;
+      for (const n of [3, 12, 50]) { for (let s = 0; s < n; s++) for (const v of at) { const e0 = c[v], e1 = c[v + 1]; let x = 0, y = 0, z = 0; for (let e = e0; e < e1; e++) { const u = 3 * L[e]; x += P[u]; y += P[u + 1]; z += P[u + 2]; } const k = 1 / (e1 - e0); set(v, x * k, y * k, z * k); } test(); back(); }
+      let from1 = was; if (first) { for (let s = 0; s < first; s++) for (const v of at) { let x = 0, y = 0, z = 0; const e0 = c[v], e1 = c[v + 1]; for (let e = e0; e < e1; e++) { const u = 3 * L[e]; x += P[u]; y += P[u + 1]; z += P[u + 2]; } const k = 1 / (e1 - e0); set(v, x * k, y * k, z * k); } from1 = new Map(at.map(v => [v, [P[3 * v], P[3 * v + 1], P[3 * v + 2]]])); back(); }
+      for (const h of [0.25, 0.5, 0.9, 1.5, 2.4]) if (h < R || seeds.length < 3 && h < 2 * R) for (const d of ways) { for (const v of at) { const x = from1.get(v), q = D.get(v) / R, f = h * (1 - q * q) ** 2; set(v, x[0] + d[0] * f, x[1] + d[1] * f, x[2] + d[2] * f); } test(); back(); } if (!left) break; }
+    if (win) for (const [v, x] of win) { P[3 * v] = x[0]; P[3 * v + 1] = x[1]; P[3 * v + 2] = x[2]; }
+  };
+}
+function polish(P, I, lab, dirs, from, relabel) {
+  const nv = P.length / 3, nt = I.length / 3, { c, L } = links(I, nv); let best = null, r = null, stall = 0; const trail = [], mend = mender(P, I, lab, dirs, from, L, c);
+  const swap = () => { if (!relabel || !r.n) return; for (let t = 0; t < nt; t++) if (r.out[t]) for (let q = 0; q < dirs.length; q++) if (q !== lab[t] && r.may(t, q)) { let by = false; for (let e = 0; e < 3 && !by; e++) for (let g = at[I[3 * t + e]]; g < at[I[3 * t + e] + 1]; g++) if (lab[of[g]] === q) { by = true; break; } if (by) { lab[t] = q; r.out[t] = 0; r.n--; break; } } };
+  let at = null, of = null; const fans = () => { at = new Int32Array(nv + 1); for (const v of I) at[v + 1]++; for (let v = 0; v < nv; v++) at[v + 1] += at[v]; const p = at.slice(); of = new Int32Array(I.length); for (let e = 0; e < I.length; e++) of[p[I[e]]++] = e / 3 | 0; };
+  for (let it = 0; it < 27; it++) {
+    r = caught(P, I, lab, dirs, true); if (r.n && !at) fans(); swap(); trail.push(r.n); if (globalThis.DBG) console.log('round', it, r.n, Date.now() % 1e6); if (!best || r.n < best.n) { best = { n: r.n, P: P.slice(), lab: lab.slice(), out: r.out }; stall = 0; } else if (++stall > 8) break; if (!r.n || r.n > 3000) break;
+    const mid = t => [0, 1, 2].map(e => (P[3 * I[3 * t] + e] + P[3 * I[3 * t + 1] + e] + P[3 * I[3 * t + 2] + e]) / 3), spots = []; for (let t = 0; t < nt; t++) if (r.out[t]) { const m = mid(t); if (!spots.some(s => hyp(s.m[0] - m[0], s.m[1] - m[1], s.m[2] - m[2]) < 5)) spots.push({ t, m, by: r.who.has(t) ? r.who.get(t) : t }); if (spots.length > 40) break; }
+    for (const s of spots) mend(s, r.low, it % 9);
+  }
+  P.set(best.P); lab.set(best.lab); if (globalThis.DBG) console.log('polish', trail.join()); return best;
+}
 // a handful of facets left: each corner tries small steps until every facet around it is clear
 function tidy(P, I, dirs, lab, rounds = 6) {
   let low = 1e9; for (let i = 2; i < P.length; i += 3) if (P[i] < low) low = P[i]; low += 4.5; const nt = I.length / 3, cell = cellFor(P), ds = disc((lab ? REL_TOL - 0.06 : REL_BODY) / cell), F = dirs.map(pullFrame); let best = null, first = -1;
@@ -1929,9 +1970,9 @@ function settleOnce(f, r, guide) {
   if (guide) { const g = handDown(guide, f.B, I); for (let t = 0; t < nt; t++) if (g[t] < 0 || !masks[g[t]][t]) { let b = 0, bv = -9; for (let q = 0; q < dirs.length; q++) if (masks[q][t]) { const v = N[3 * I[3 * t]] * dirs[q][0] + N[3 * I[3 * t] + 1] * dirs[q][1] + N[3 * I[3 * t] + 2] * dirs[q][2]; if (v > bv) { bv = v; b = q; } } g[t] = b; } f.lab = g; C = { lines: [] }; }
   else { C = classifyFree({ positions: f.B, indices: I }, dirs, { draft: 0, cell: 1, minSpot: 9, masks }); f.lab = Int8Array.from(C.cls, v => v >= 200 ? 0 : v % 100); for (let t = 0; t < nt; t++) if (!masks[f.lab[t]][t]) for (let q = 0; q < dirs.length; q++) if (masks[q][t]) { f.lab[t] = q; break; } }
   if (C.adj) whole(f.lab, masks, C.adj, f.B, I); const Sh = shares(f, f.lab); for (let t = 0; t < nt; t++) { const a = 3 * I[3 * t], b = 3 * I[3 * t + 1], c = 3 * I[3 * t + 2], B = f.B, e = 0.5 / 3, q = Sh.part((B[a] + B[b] + B[c]) / 3 + e * (N[a] + N[b] + N[c]), (B[a + 1] + B[b + 1] + B[c + 1]) / 3 + e * (N[a + 1] + N[b + 1] + N[c + 1]), (B[a + 2] + B[b + 2] + B[c + 2]) / 3 + e * (N[a + 2] + N[b + 2] + N[c + 2])); if (globalThis.DBG && !masks[q][t]) globalThis.DBG++; if (masks[q][t]) f.lab[t] = q; }
-  if (C.adj) { C.lines = []; for (let t = 0; t < nt; t++) for (let e = 0; e < 3; e++) { const o = C.adj[3 * t + e]; if (o > t && f.lab[o] !== f.lab[t]) C.lines.push([I[3 * t + e], I[3 * t + (e + 1) % 3]]); } }
+  const LINES = () => { if (!C.adj) return; C.lines = []; for (let t = 0; t < nt; t++) for (let e = 0; e < 3; e++) { const o = C.adj[3 * t + e]; if (o > t && f.lab[o] !== f.lab[t]) C.lines.push([I[3 * t + e], I[3 * t + (e + 1) % 3]]); } }; LINES();
   f.lab0 = f.lab; if (f.D) f.eased = easeFree(f, dirs, Math.max(1, Math.min(p.t1 === 'none' ? 99 : p.t1gap, p.t2 === 'none' ? 99 : p.t2gap) * 0.12));
-  finishFree(f, dirs); const V = f.mesh.positions.map((v, i) => v - f.B[i]), H = holdBack(f.B, V, I, f.lab, dirs), P = H.P; if (H.n) { fillOut(P, I, dirs, 6, f.lab); H.bad = catches(P, I, f.lab, dirs).out; } f.mesh.positions = P; let zt = 0; for (let i = 2; i < P.length; i += 3) if (P[i] > zt) zt = P[i]; f.H = zt; f.pole = [0, 0, zt];
+  finishFree(f, dirs); const V = f.mesh.positions.map((v, i) => v - f.B[i]), H = holdBack(f.B, V, I, f.lab, dirs), P = H.P; if (H.n) fillOut(P, I, dirs, 6, f.lab); H.bad = polish(P, I, f.lab, dirs, 0, true).out; LINES(); f.mesh.positions = P; let zt = 0; for (let i = 2; i < P.length; i += 3) if (P[i] > zt) zt = P[i]; f.H = zt; f.pole = [0, 0, zt];
   const R = relReport(f, P, I, f.lab, dirs, H.bad), state = new Uint8Array(P.length / 3); for (let t = 0; t < nt; t++) { const s = R.cls[t] >= 200 ? 2 : R.cls[t] >= 100 ? 1 : 0; if (s) for (let e = 0; e < 3; e++) { const v = I[3 * t + e]; if (state[v] < s) state[v] = s; } }
   const n = dirs.length, raw = (f.plan.table.find(q => q.N === n) || { lock: 0 }).lock; f.dirs = dirs;
   f.rel = { table: f.plan.table, seams: { N: n, phi0: 0, psi: dirs.map(d => Math.atan2(d[1], d[0])), sig: [dirs.map((_, i) => i / n * TAU)] }, state, lockPct: R.lockPct, lowPct: R.lowPct, before: Math.max(raw, H.first, f.eased ? f.eased.first : 0), eased: true, added: 0, filled: f.F.filled, parts: n, cls: R.cls, dirs, lines: C.lines.map(([a, b]) => [[P[3 * a], P[3 * a + 1], P[3 * a + 2]], [P[3 * b], P[3 * b + 1], P[3 * b + 2]]]), hasTop: false, hasBot: false, caps: dirs.filter(d => d[2] > 0.9).length, branch: true, shares: Sh, trail: r.trail, body: r.first.toFixed(2) + '>' + r.left.toFixed(3) };
@@ -1955,7 +1996,7 @@ function releaseTurned(f, probe) {
   }
   f.rho0.set(best.rho0); f.rho.set(best.rho); if (probe) return best.n / (best.I.length / 3) < 4e-4; const { an, T, B, I } = best; f.marks = f.p.seamMarks === false ? null : an.seams.sig[0].slice();
   classify(f, an); const before = an.lockPct; ease(f, an); const m = formMesh(f), v0 = m.vStart, V = m.positions.map((v, i) => i < 3 * v0 ? 0 : v - B[i]), B2 = B.slice(); for (let i = 0; i < 3 * v0; i++) B2[i] = m.positions[i];
-  if (best.n) fillOut(B2, I, T.dirs, 8, T.lab); const H = holdBack(B2, V, I, T.lab, T.dirs), P = H.P; if (H.n) { fillOut(P, I, T.dirs, 8, T.lab); } H.bad = catches(P, I, T.lab, T.dirs).out;
+  if (best.n) fillOut(B2, I, T.dirs, 8, T.lab); const H = holdBack(B2, V, I, T.lab, T.dirs), P = H.P; if (H.n) fillOut(P, I, T.dirs, 8, T.lab); H.bad = polish(P, I, T.lab, T.dirs, v0, false).out;
   let zt = 0; for (let j = 0; j < f.NR; j++) for (let i = 0; i < f.NC; i++) { const id = j * f.NC + i, q = 3 * (v0 + id), x = P[q] - f.cx[j], y = P[q + 1] - f.cy[j]; f.rho[id] = hyp(x, y); f.phi[id] += wrapPi(Math.atan2(y, x) - f.phi[id]); f.zo[id] = P[q + 2] - f.z[j]; if (P[q + 2] > zt) zt = P[q + 2]; }
   const pq = 3 * (v0 + f.NR * f.NC); f.pole = [P[pq], P[pq + 1], P[pq + 2]]; f.H = Math.max(zt, f.pole[2]);
   const R = relReport(f, P, I, T.lab, T.dirs, H.bad), st = new Uint8Array(f.NC * f.NR); for (let t = 0; t < T.lab.length; t++) { const s = R.cls[t] >= 200 ? 2 : R.cls[t] >= 100 ? 1 : 0; if (s) for (let e = 0; e < 3; e++) { const v = I[3 * t + e] - v0; if (v >= 0 && v < st.length && st[v] < s) st[v] = s; } }
@@ -1977,7 +2018,8 @@ function shares(f, lab, skin) { // skin: the finished surface, where relief is d
   const k = f.k, dirs = f.F.dirs, nd = dirs.length, wall = p.plasterWall, body = bodyMesh(p, 9000).all, B = skin ? f.mesh.positions : f.B, I = f.I, mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9]; for (let i = 0; i < B.length; i++) { const e = i % 3; if (B[i] < mn[e]) mn[e] = B[i]; if (B[i] > mx[e]) mx[e] = B[i]; }
   const h = clamp(Math.max(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]) / 110, 2, 4.5), o = mn.map(v => v - wall - 3 * h), n = [0, 1, 2].map(e => Math.ceil((mx[e] + wall + 3 * h - o[e]) / h) + 1), [nx, ny, nz] = n, sz = nx * ny, N = sz * nz;
   let field = (x, y, z) => body(x / k, y / k, z / k) * k; if (skin) { const S = insideOf(B, I, o, n, h); skin.side = (x, y, z) => { const i = clamp(Math.round((x - o[0]) / h), 0, nx - 1), j = clamp(Math.round((y - o[1]) / h), 0, ny - 1), e = clamp(Math.round((z - o[2]) / h), 0, nz - 1); return S[e * sz + j * nx + i]; }; field = skin; }
-  const D = distances(onLattice(field, o, n, h), n, h), DL = 0.35, RM = 3, sweep = (V, d) => { const W = V.map(v => -v), g = wayOut(W, n, h, d.map(v => -v), 0, null); for (let q = 0; q < N; q++) g[q] = -g[q]; return g; };
+  const D = distances(onLattice(field, o, n, h), n, h), DL = 0.35, DM = 1.1, RM = 3, // DM: a thin curtain nobody can quite hold goes to the part that stays, and is trimmed
+    sweep = (V, d) => { const W = V.map(v => -v), g = wayOut(W, n, h, d.map(v => -v), 0, null); for (let q = 0; q < N; q++) g[q] = -g[q]; return g; };
   // how far a point stands from the shadow the form throws along a pull: plus where the way out is open, minus behind the form
   const near3 = disc(RM / 0.5).map(([a, b]) => [a, b, hyp(a, b) * 0.5]), open = dirs.map(d => { const T = tops(B, I, d, 0.5), { gx, gy, a0, b0, top } = T, [ex, ey] = pullFrame(d), b8 = 8, cx = Math.ceil(gx / b8), cy = Math.ceil(gy / b8), lo = new Float32Array(cx * cy).fill(1e9), hi = new Float32Array(cx * cy).fill(-1e9), L = new Float32Array(cx * cy), H = new Float32Array(cx * cy);
     for (let j = 0, q = 0; j < gy; j++) for (let i = 0; i < gx; i++, q++) { const c = (j >> 3) * cx + (i >> 3), v = top[q]; if (v < lo[c]) lo[c] = v; if (v > hi[c]) hi[c] = v; } for (let j = 0; j < cy; j++) for (let i = 0; i < cx; i++) { let a = 1e9, b = -1e9; for (let y = j - 1; y <= j + 1; y++) for (let x = i - 1; x <= i + 1; x++) { const out = x < 0 || y < 0 || x >= cx || y >= cy, c = y * cx + x; a = Math.min(a, out ? -1e9 : lo[c]); b = Math.max(b, out ? -1e9 : hi[c]); } L[j * cx + i] = a; H[j * cx + i] = b; }
@@ -1997,10 +2039,10 @@ function shares(f, lab, skin) { // skin: the finished surface, where relief is d
       for (let t = 0; t < 2; t++) { const L = loose(g, G[c]); if (!L.n) break; cut = 0; let got = 0; for (const q of L.at) if (G[c][q] >= -DL) { m[q] = 1; got++; } else cut++; if (!got) break; g = sweep(m, dirs[c]); } return { e: c, S: g, v: v + 40 * cut }; };
     if (dirs[rest[0]][2] > 0.05 || rest.length < 3) ({ e, S } = one(rest[0])); else { let bc = 1e18; for (const c of rest) { const w = one(c); if (w.v < bc) { bc = w.v; ({ e, S } = w); } } }
     rest.splice(rest.indexOf(e), 1); order.push(e);
-    let K = new Float32Array(N); for (let q = 0; q < N; q++) { let g = -1e9; for (const u of rest) if (G[u][q] > g) g = G[u][q]; K[q] = D[q] > 0 ? Math.max(-h, -g - DL) : -h; } K = sweep(K, dirs[e]);
+    let K = new Float32Array(N); for (let q = 0; q < N; q++) { let g = -1e9; for (const u of rest) if (G[u][q] > g) g = G[u][q]; K[q] = D[q] > 0 ? Math.max(-h, -g - DM) : -h; } K = sweep(K, dirs[e]);
     for (let it = 0; it < 3; it++) for (const st of [1, nx, sz]) { const T = S.slice(); for (let q = st; q < N - st; q++) S[q] = (T[q - st] + T[q] + T[q + st]) / 3; }
     const F = S; for (let q = 0; q < N; q++) if (F[q] > 0.5 && G[e][q] > -DL || K[q] > 0) gone[q] = 1; for (let q = 0; q < N; q++) F[q] = Math.max((S[q] - 0.5) * 4 * h, K[q]); const far0 = triOn(F, o, n, h), others = rest.slice();
-    phi.push((x, y, z) => { const a = open[e](x, y, z); if (a <= -RM) return -RM; let m = -RM; for (const u of others) { const v = open[u](x, y, z); if (v > m) m = v; if (m >= RM) break; } return Math.min(Math.max(a + DL, a - m), Math.max(far0(x, y, z), Math.min(-m - DL, a - m))); });
+    phi.push((x, y, z) => { const a = open[e](x, y, z); if (a <= -RM) return -RM; let m = -RM; for (const u of others) { const v = open[u](x, y, z); if (v > m) m = v; if (m >= RM) break; } return Math.min(Math.max(a + DL, a - m), Math.max(far0(x, y, z), Math.min(-m - DM, a - m))); });
   }
   order.push(rest[0]); const v = { order, phi, dirs, part: (x, y, z) => { for (let i = 0; i < phi.length; i++) if (phi[i](x, y, z) > 0) return order[i]; return order[phi.length]; } }; if (!skin) SHC = { k: key, v }; return v;
 }
@@ -2012,11 +2054,23 @@ function crumbs(m) {
 }
 // a second try where a cut comes out with pinched edges
 function fewest(make, h) { let best = null, bc = 1e9; for (const q of [1, 0.97]) { const m = make(h * q), c = FC.checkClosed(m); if (c < bc) { best = m; bc = c; } if (c <= 8) break; } return best; }
+// corners of a plaster part still behind the form, or behind a part that leaves later, step out from there or up, a few mm at most. left: mm2 that would still catch
+function stepOut(m, M, d) {
+  const P = m.positions, I = m.indices, nv = P.length / 3, { ex, ey, a0, b0, cell, gx, gy, top } = M, free = (i, j, w) => i < 0 || j < 0 || i >= gx || j >= gy || top[j * gx + i] <= w, wide = disc(7 / cell), tight = disc(0.45 / cell), rim = 0.5 / cell;
+  const at = (x, y, z) => [(x * ex[0] + y * ex[1] + z * ex[2] - a0) / cell, (x * ey[0] + y * ey[1] + z * ey[2] - b0) / cell, x * d[0] + y * d[1] + z * d[2] + 0.3], go = (x, y, z, more) => { const [u, v, w] = at(x, y, z), i = Math.round(u), j = Math.round(v); if (tight.some(([a, b]) => free(i + a, j + b, w))) return null; const up = top[j * gx + i] - w + 0.35, lift = up < 4.5 && up > 0; for (const [a, b] of wide) if (lift && hyp(a, b) * cell > up) break; else if (free(i + a, j + b, w)) { const l = hyp(a, b) || 1, s = (l + more) / l * cell; return [0, 1, 2].map(e => (ex[e] * a + ey[e] * b) * s); } return lift ? d.map(v => v * up) : 0; };
+  const mid = t => [0, 1, 2].map(e => (P[3 * I[t] + e] + P[3 * I[t + 1] + e] + P[3 * I[t + 2] + e]) / 3), moved = new Float32Array(nv); let left = 0;
+  for (let it = 0; it < 16; it++) { const mv = new Map(), push = (v, q) => { const o = mv.get(v); if (!o || hyp(...q) > hyp(...o)) mv.set(v, q); };
+    if (!it) for (let v = 0; v < nv; v++) { const q = go(P[3 * v], P[3 * v + 1], P[3 * v + 2], 0); if (q) push(v, q); }
+    left = 0; for (let t = 0; t < I.length; t += 3) { const c = mid(t), q = go(...c, rim); if (q === null) continue; const a = 3 * I[t], b = 3 * I[t + 1], e = 3 * I[t + 2], n = cross3([P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]], [P[e] - P[a], P[e + 1] - P[a + 1], P[e + 2] - P[a + 2]]); left += hyp(...n) / 2; if (q) for (let g = 0; g < 3; g++) push(I[t + g], q); }
+    if (!left || it === 15) break; for (const [v, q] of mv) { const l = hyp(...q); if (moved[v] + l > 9) continue; moved[v] += l; for (let e = 0; e < 3; e++) P[3 * v + e] += q[e]; } }
+  return left;
+}
 // the parts, cut from a box around the form
 function releasedMold(f, an) {
   const w = f.p.plasterWall, b = RZ.bounds(f.mesh), lo = b.mn.map(v => v - w), hi = b.mx.map(v => v + w), h = RZ.moldBlocks.exact ? clamp(f.H / 160, 2.4, 3.8) : Math.max(3, f.H / 95), skin = skinField(f), P = f.mesh.positions, out = []; let mv = 0; for (let i = 0; i < P.length; i++) if (P[i - i % 3 + 2] > 0) mv = Math.max(mv, Math.abs(P[i] - f.B[i])); if (mv > 0.4) an.shares = shares(f, f.lab, skin); const S = an.shares; lo[2] = -f.spareH + 0.01;
   S.order.forEach((e, i) => { const g = (x, y, z) => { const box = Math.max(lo[0] - x, x - hi[0], lo[1] - y, y - hi[1], lo[2] - z, z - hi[2]); if (box > 6) return box; let v = box; const s = skin(x, y, z); if (s < -8) return Math.max(v, -s); for (let q = 0; q < i; q++) { const u = S.phi[q](x, y, z); if (u > v) v = u; } if (i < S.phi.length) v = Math.max(v, -S.phi[i](x, y, z)); return Math.max(v, -s); }, cut = q => RZ.polygonize(g, { mn: lo, mx: hi }, q, { project: 1 }), m = RZ.moldBlocks.exact ? fewest(q => crumbs(cut(q)), h) : crumbs(cut(h)), d = S.dirs[e];
-    out[e] = { positions: m.positions, indices: m.indices, pull: Math.atan2(d[1], d[0]), dir: d, name: (d[2] > 0.9 ? 'top cap' : 'part ' + (e + 1)), step: i + 1 }; }); return out;
+    out[e] = { left: 0, positions: m.positions, indices: m.indices, pull: Math.atan2(d[1], d[0]), dir: d, name: (d[2] > 0.9 ? 'top cap' : 'part ' + (e + 1)), step: i + 1 }; });
+  S.order.forEach((e, i) => { const L = [f.mesh, ...S.order.slice(i + 1).map(u => out[u])], Q = new Float32Array(L.reduce((n, m) => n + m.positions.length, 0)), J = new Uint32Array(L.reduce((n, m) => n + m.indices.length, 0)); let a = 0, b = 0; for (const m of L) { Q.set(m.positions, a); for (let q = 0; q < m.indices.length; q++) J[b + q] = m.indices[q] + a / 3; a += m.positions.length; b += m.indices.length; } out[e].left = stepOut(out[e], tops(Q, J, S.dirs[e], 0.4), S.dirs[e]); }); return out;
 }
 
 // ---------- one call for both kinds ----------
@@ -2051,7 +2105,7 @@ const partNames = an => { const o = []; for (let i = 0; i < an.seams.N; i++) o.p
 const slimF = (f, m) => ({ eng: 2, p: f.p, kind: f.kind, branch: f.kind === 'free', k: f.k, H: f.H, Wh: f.Wh, pole: f.pole, spareR: f.spareR, spareClamped: f.spareClamped, spareH: f.spareH, _mesh: m || FS.formMesh(f), _b: FS.bounds(f) });
 const slimA = (f, an, m) => ({ table: an.table, seams: { N: an.seams.N, psi: an.seams.psi.slice() }, parts: an.parts, caps: an.caps || 0, state: an.state.slice(), lockPct: an.lockPct, before: an.before, added: an.added || 0, eased: !!an.eased, hasTop: !!an.hasTop, hasBot: !!an.hasBot, branch: !!an.branch, body: an.body, filled: an.filled || 0, dirs: an.dirs || null, _lines: FS.seamLines(f, an), _info: FS.moldInfo(f, an), _vol: L.volume(m) });
 let last = null;
-const piecesOf = (f, an, A, step) => FS.moldPieces(f, an, A, step).map((q, i) => ({ positions: Float32Array.from(q.positions), indices: Uint32Array.from(q.indices), dir: q.dir, name: q.name || partNames(an)[i] }));
+const piecesOf = (f, an, A, step) => FS.moldPieces(f, an, A, step).map((q, i) => ({ positions: Float32Array.from(q.positions), indices: Uint32Array.from(q.indices), dir: q.dir, name: q.name || partNames(an)[i], left: q.left || 0 }));
 const own = m => ({ ...m, positions: m.positions.slice(), indices: m.indices.slice() });
 const jobs = {
   quick({ p, n, cap = 16000 }) { const f = built(p, FS.isFree(FS.full(p)) ? Math.min(n, cap) : n, 0.3, true); return { f: slimF(f, own(FS.formMesh(f))) }; },
@@ -2298,7 +2352,7 @@ document.querySelectorAll('#skins .chip').forEach(b => b.addEventListener('click
 $('#sel-t2').innerHTML = skinOpts('None'); $('#sel-t2').addEventListener('change', e => { setSkin('t2', e.target.value); });
 $('#skinSwap').addEventListener('click', () => { up2(); const a = {}; for (const e of ['', 'gap', 'mm', 'char', 'stretch', 'var', 'lo', 'hi', 'fade', 'side', 'dir']) { a['t1' + e] = P['t2' + e]; a['t2' + e] = P['t1' + e]; } Object.assign(P, a); pushHistory(); syncUI(); change('t1'); });
 $('#skinSplit').addEventListener('click', () => { up2(); if (P.t2 === 'none') { const K = Object.keys(FS.SKINS).filter(k => k !== 'none' && k !== P.t1); Object.assign(P, skinStart('t2', K[Math.floor(rnd() * K.length)])); } const m = r01(j2(.35, .65)); P.t1lo = 0; P.t1hi = m; P.t2lo = m; P.t2hi = 1; P.t1fade = P.t2fade = .1; pushHistory(); syncUI(); change('t1'); });
-$('#skinRand').addEventListener('click', () => { up2(); randSkin(P); pushHistory(); syncUI(); change('t1'); });
+$('#skinRand').addEventListener('click', () => { up2(); randSkin(P); pushHistory(); syncUI(); change('t1'); reroll = () => $('#skinRand').click(); });
 function randSkin(f) {
   const K = Object.keys(FS.SKINS).filter(k => k !== 'none' && (k !== 'facets' || f.kind !== 'free' || ['stone', 'arp', 'cut', 'cairn'].includes(f.fam))), pick = () => K[Math.floor(rnd() * K.length)], s = Math.min(1.7, Math.max(.45, Math.sqrt(f.width * f.height) / 215)) * j2(.7, 1.4);
   for (const q of ['t1', 't2']) for (const e of ['', 'gap', 'mm', 'char', 'stretch', 'var', 'lo', 'hi', 'fade', 'side', 'dir']) f[q + e] = FS.DEF[q + e];
@@ -2328,7 +2382,7 @@ $('#newSix').addEventListener('click', () => {
   NEW6.forEach((it, i) => {
     const card = document.createElement('div'); card.className = 'vcard'; card.tabIndex = 0; card.setAttribute('role', 'button'); card.setAttribute('aria-label', 'Open ' + it.name);
     const ph = document.createElement('div'); ph.className = 'ph'; ph.textContent = 'Shaping…'; const cap = document.createElement('div'); cap.className = 'cap'; const t = document.createElement('span'); t.textContent = it.name; cap.append(t); card.append(ph, cap);
-    const open = () => { P = { ...P, ...JSON.parse(JSON.stringify(it)), exportRes: P.exportRes }; pushHistory(); syncUI(); change('all'); g.querySelectorAll('.vcard').forEach((c, n) => c.setAttribute('aria-current', n === i)); };
+    const open = () => { P = { ...P, ...JSON.parse(JSON.stringify(NEW6[i])), exportRes: P.exportRes }; pushHistory(); syncUI(); change('all'); reroll = () => { NEW6[i] = { ...P, ...randomForm(it.kind === 'free' ? it.fam : 'round') }; t.textContent = NEW6[i].name; card.setAttribute('aria-label', 'Open ' + NEW6[i].name); renderThumb(NEW6[i], true).then(u => { const im = card.querySelector('img'); if (im && u) im.src = u; }).catch(() => {}); open(); }; g.querySelectorAll('.vcard').forEach((c, n) => c.setAttribute('aria-current', n === i)); };
     card.addEventListener('click', open); card.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } }); g.append(card);
   });
   fillCards(g, NEW6, true);
@@ -2409,7 +2463,7 @@ function drawPath(L) { if (handLine) { group.remove(handLine); handLine.geometry
 // presets
 $('#presets').innerHTML = Object.entries(PRESETS).map(([g, items]) => `<div class="grp">${g}</div><div class="chips">${Object.keys(items).map(n => `<button class="chip" data-v="${n}">${n}</button>`).join('')}</div>`).join('');
 document.querySelectorAll('#presets .chip').forEach(c => c.addEventListener('click', () => { P = { ...P, ...formFrom(presetParams(c.dataset.v)), name: c.dataset.v, preset: c.dataset.v, variation: undefined }; pushHistory(); syncUI(); change('all'); }));
-$('#random').addEventListener('click', () => { P = { ...P, ...randomForm() }; pushHistory(); syncUI(); change('all'); });
+$('#random').addEventListener('click', () => { P = { ...P, ...randomForm() }; pushHistory(); syncUI(); change('all'); reroll = () => $('#random').click(); });
 function irrMix(f) {
   const T = Object.keys(FC.TREATMENTS).filter(n => n !== 'asis'), pick = () => T[Math.floor(rnd() * T.length)];
   IRR_KEYS.forEach(k => f[k] = D[k]);
@@ -2423,7 +2477,7 @@ function irrMix(f) {
 $('#irrMix').addEventListener('click', () => { irrMix(P); P.preset = null; P.variation = undefined; if (!/\(mixed\)$/.test(P.name)) P.name = P.name.replace(/ \(edited\)$/, '') + ' (mixed)'; pushHistory(); syncUI(); change('all'); });
 $('#irrOff').addEventListener('click', () => { IRR_KEYS.forEach(k => P[k] = D[k]); pushHistory(); syncUI(); change('face'); });
 $('#mutate').addEventListener('click', () => {
-  if (is2()) { const nm = P.name, q = FC.vary(P, { series: 1 + Math.floor(rnd() * 9999), index: 1, strength: 'subtle', vary: { silhouette: true, surface: true, twist: true, lean: true, size: false }, baseName: nm }); P = { ...P, ...q, name: nm, preset: null, variation: undefined }; pushHistory(); syncUI(); change('all'); return; }
+  if (is2()) { const nm = P.name, q = FC.vary(P, { series: 1 + Math.floor(rnd() * 9999), index: 1, strength: 'subtle', vary: { silhouette: true, surface: true, twist: true, lean: true, size: false }, baseName: nm }); P = { ...P, ...q, name: nm, preset: null, variation: undefined }; pushHistory(); syncUI(); change('all'); reroll = () => $('#mutate').click(); return; }
   const j = (v, a, lo, hi) => Math.min(hi, Math.max(lo, v + (rnd() * 2 - 1) * a));
   P.profile = P.profile.map(v => j(v, .05, .3, 1.1)); P.twist = Math.round(j(P.twist, 25, -360, 360)); P.irregular = j(P.irregular, .05, 0, .8);
   P.lobeDepth = j(P.lobeDepth, .02, 0, .3); P.domeStart = j(P.domeStart, .04, .2, .95); P.preset = null;
@@ -2538,7 +2592,7 @@ function fitCamera(force) {
 
 // ---------- update pipeline ----------
 let pending = false, analyzeTimer = 0;
-function change(what) { $('#oldNote').hidden = true; if (is2() && !P.rel && what !== 'all' && an && !needAnalyze && an.lockPct <= .05) P.rel = 1; if (what !== 'all' && P.variation && ['opening','spareHeight','shrink','mold','plasterWall','draft','moldMax','moldParts','seamRotation','lampGlow'].indexOf(what) < 0) { P.name = P.name + ' (edited)'; P.variation = undefined; $('#name').value = P.name; } if (what === 'shrink') syncClay(); needAnalyze = true; if (!pending) { pending = true; requestAnimationFrame(rebuild); } clearTimeout(analyzeTimer); analyzeTimer = setTimeout(runAnalysis, 260); }
+function change(what) { reroll = null; $('#oldNote').hidden = true; if (is2() && !P.rel && what !== 'all' && an && !needAnalyze && an.lockPct <= .05) P.rel = 1; if (what !== 'all' && P.variation && ['opening','spareHeight','shrink','mold','plasterWall','draft','moldMax','moldParts','seamRotation','lampGlow'].indexOf(what) < 0) { P.name = P.name + ' (edited)'; P.variation = undefined; $('#name').value = P.name; } if (what === 'shrink') syncClay(); needAnalyze = true; if (!pending) { pending = true; requestAnimationFrame(rebuild); } clearTimeout(analyzeTimer); analyzeTimer = setTimeout(runAnalysis, 260); }
 function previewRes() { return [176, 190]; }
 const busy = t => { const b = $('#busy'); b.hidden = !t; if (t) b.textContent = t; };
 // many short line pieces as one mesh of thin sticks (parting lines of free forms)
@@ -2548,6 +2602,11 @@ function tubesOf(lines, r, color) {
 }
 // new forms are built in the background: a quick one while a slider moves, the settled one (full surface, mold plan, eased undercuts) when it rests
 let ver = 0, shownVer = 0, quickOn = false, quickNext = false, fullOn = false, fullNext = false;
+// what the page may call free of undercuts: nothing at all for new designs
+const stuck = a => P.rel ? a.lockPct > 0 : a.lockPct >= .05, share = v => v >= .01 ? v.toFixed(2) + '%' : 'a tiny spot (under 0.01%)';
+// an idea of the dice that does not come out perfectly clean is replaced by another one
+let reroll = null, rolls = 0;
+function rollAgain(a) { const g = reroll; reroll = null; if (!g || !P.rel || !(a.lockPct > 0) || rolls > 5 || !hist.length) { rolls = 0; return false; } rolls++; lastSnap = hist.pop(); P = JSON.parse(lastSnap); setTimeout(g, 0); return true; }
 const fail2 = e => { busy(); $('#dims').textContent = 'This form could not be built (' + e.message + '). Undo, or move the last slider back.'; };
 function quick2() {
   if (quickOn) { quickNext = true; return; } quickOn = true; const v = ver;
@@ -2555,7 +2614,7 @@ function quick2() {
 }
 function full2() {
   if (fullOn) { fullNext = true; ENG.drop('main', 'full'); return; } fullOn = true; const v = ver; busy(P.rel ? 'Softening what would catch in the mold…' : 'Finishing the surface, planning the mold…');
-  ENG.call('full', { p: P, n: 300000 }, 'main').then(r => { if (v !== ver || !is2()) return; shownVer = v; form = r.f; an = r.an; needAnalyze = false; busy(); showForm(an); updateDims(); updateMoldPanel(); updateOpening(); syncOld(); }).catch(e => { if (v === ver && e.message !== 'dropped') fail2(e); }).finally(() => { fullOn = false; if (fullNext) { fullNext = false; if (is2()) full2(); } });
+  ENG.call('full', { p: P, n: 300000 }, 'main').then(r => { if (v !== ver || !is2()) return; shownVer = v; if (rollAgain(r.an)) return; form = r.f; an = r.an; needAnalyze = false; busy(); showForm(an); updateDims(); updateMoldPanel(); updateOpening(); syncOld(); }).catch(e => { if (v === ver && e.message !== 'dropped') fail2(e); }).finally(() => { fullOn = false; if (fullNext) { fullNext = false; if (is2()) full2(); } });
 }
 function rebuild() {
   pending = false; if (!renderer) return; ver++;
@@ -2635,7 +2694,7 @@ function applyLook() {
   else if (view === 'undercut' || view === 'mold') {
     L.hidden = false;
     if (!an) { L.textContent = 'Planning the mold…'; return; }
-    L.innerHTML = `<div><span class="big">${partsText(an)}</span> &nbsp;·&nbsp; ${an.lockPct < .05 ? 'no undercuts' : an.lockPct.toFixed(2) + '% of the surface locks'}</div>${partsLong(an) !== partsText(an) ? `<div style="margin-top:3px">${partsLong(an)}</div>` : ''}
+    L.innerHTML = `<div><span class="big">${partsText(an)}</span> &nbsp;·&nbsp; ${!stuck(an) ? 'no undercuts' : share(an.lockPct) + ' of the surface locks'}</div>${partsLong(an) !== partsText(an) ? `<div style="margin-top:3px">${partsLong(an)}</div>` : ''}
       <div style="margin-top:5px"><i style="background:#9fcdb7"></i>Releases <i style="background:#ecb84d"></i>Under ${P.draft}° draft <i style="background:#db4029"></i>Locks (undercut) <i style="background:#2f9d80"></i>Parting line</div>`;
   } else L.hidden = true;
 }
@@ -2646,7 +2705,7 @@ function updateDims() {
   const k = form.k, ph = form.H + form.spareH;
   const bb = FC.bounds(form);
   const px = bb.mx[0] - bb.mn[0], py = bb.mx[1] - bb.mn[1];
-  $('#dims').innerHTML = `Fired <b>${Math.round(px / k)} × ${Math.round(py / k)} × ${Math.round(form.H / k)} mm</b><br>Print ${Math.round(px)} × ${Math.round(py)} × ${Math.round(ph)} mm incl. spare<br>${an && !needAnalyze ? (an.parts || an.seams.N) + '-part mold · ' + (an.lockPct < .05 ? 'no undercuts' : an.lockPct.toFixed(2) + '% locks') : 'planning mold…'}`;
+  $('#dims').innerHTML = `Fired <b>${Math.round(px / k)} × ${Math.round(py / k)} × ${Math.round(form.H / k)} mm</b><br>Print ${Math.round(px)} × ${Math.round(py)} × ${Math.round(ph)} mm incl. spare<br>${an && !needAnalyze ? (an.parts || an.seams.N) + '-part mold · ' + (!stuck(an) ? 'no undercuts' : share(an.lockPct) + ' locks') : 'planning mold…'}`;
 }
 function updateOpening() {
   const fired = form.spareR * 2 * (1 - P.shrink / 100), msgs = [];
@@ -2662,7 +2721,7 @@ function updateMoldPanel() {
   $('#ptable tbody').innerHTML = an.table.map(t => `<tr class="${t.N === an.seams.N ? 'pick' : ''}"><td>${t.N}${t.N === an.seams.N ? ' ✓' : ''}</td><td>${t.lock < .05 ? 'none' : t.lock.toFixed(2) + '%'}</td><td><div class="bar"><i style="width:${Math.min(100, t.lock / mx * 100)}%"></i></div></td></tr>`).join('');
   const mi = FC.moldInfo(form, an), cyl = Math.PI * mi.Rc ** 2 * mi.Hm / 1e6, fv = FC.volume(FC.formMesh(form)) / 1e6, slurry = (cyl - fv) * 1.1;
   $('#plaster').innerHTML = `<span>Cottle (inside)</span><span>Ø${Math.round(mi.Rc * 2)} × ${Math.round(mi.Hm)} mm</span><span>Plaster</span><span>${(slurry * .926).toFixed(1)} kg</span><span>Water</span><span>${(slurry * .648).toFixed(1)} L</span><span>Slip to fill</span><span>${fv.toFixed(2)} L</span>`;
-  $('#adaptMsg').innerHTML = P.rel ? (an.lockPct > .05 ? `<div class="warn">${an.lockPct.toFixed(2)}% of the surface still catches. Lower the last slider you moved a little, or allow more parts.</div>` : `<div class="ok">Every part pulls straight off.${an.filled > 1000 ? ` The form was softened with ${an.filled > 1e5 ? (an.filled / 1e6).toFixed(1) + ' L' : Math.round(an.filled / 1000) + ' ml'} of added volume where it would have caught.` : an.before > .05 ? ` The surface was softened where ${an.before.toFixed(1)}% of it would have caught.` : ''}</div>`) : form.eng === 2 ? (an.before - an.lockPct > .05 ? `<div class="${an.lockPct > 1 ? 'warn' : 'ok'}">Undercuts eased from ${an.before.toFixed(2)}% to ${an.lockPct.toFixed(2)}% of the surface.</div>` : '') + (an.lockPct > .5 ? `<div class="warn">${an.lockPct.toFixed(2)}% of the surface would catch, shown red under Undercuts. ${an.branch ? 'Open the form a little, or lower its twist and wandering, and the plan tries again.' : 'Allow more parts, switch seams to “Follow the form”, or lower the relief.'}</div>` : '') : P.adapt ? (an.before > .05 ? `<div class="ok">Locked area ${an.before.toFixed(2)}% → ${an.lockPct.toFixed(2)}%. Up to ${an.added.toFixed(1)} mm of clay added.</div>` : `<p class="note">Nothing to fill: this form already releases.</p>`) : (an.lockPct > .05 ? `<div class="warn">${an.lockPct.toFixed(2)}% of the surface would lock with ${an.seams.N} parts. Add parts, switch seams to “Follow the form”, or fill undercuts.</div>` : '');
+  $('#adaptMsg').innerHTML = P.rel ? (stuck(an) ? `<div class="warn">${an.lockPct >= .01 ? an.lockPct.toFixed(2) + '% of the surface' : 'One tiny spot'} still catches, so this form cannot be exported yet. Lower the last slider you moved a little, or allow more parts.</div>` : `<div class="ok">Every part pulls straight off.${an.filled > 1000 ? ` The form was softened with ${an.filled > 1e5 ? (an.filled / 1e6).toFixed(1) + ' L' : Math.round(an.filled / 1000) + ' ml'} of added volume where it would have caught.` : an.before > .05 ? ` The surface was softened where ${an.before.toFixed(1)}% of it would have caught.` : ''}</div>`) : form.eng === 2 ? (an.before - an.lockPct > .05 ? `<div class="${an.lockPct > 1 ? 'warn' : 'ok'}">Undercuts eased from ${an.before.toFixed(2)}% to ${an.lockPct.toFixed(2)}% of the surface.</div>` : '') + (an.lockPct > .5 ? `<div class="warn">${an.lockPct.toFixed(2)}% of the surface would catch, shown red under Undercuts. ${an.branch ? 'Open the form a little, or lower its twist and wandering, and the plan tries again.' : 'Allow more parts, switch seams to “Follow the form”, or lower the relief.'}</div>` : '') : P.adapt ? (an.before > .05 ? `<div class="ok">Locked area ${an.before.toFixed(2)}% → ${an.lockPct.toFixed(2)}%. Up to ${an.added.toFixed(1)} mm of clay added.</div>` : `<p class="note">Nothing to fill: this form already releases.</p>`) : (an.lockPct > .05 ? `<div class="warn">${an.lockPct.toFixed(2)}% of the surface would lock with ${an.seams.N} parts. Add parts, switch seams to “Follow the form”, or fill undercuts.</div>` : '');
   applyLook();
 }
 
@@ -2744,19 +2803,20 @@ $('#export').addEventListener('click', async () => {
   try {
     const [nc, nr] = ({ std: [360, 380], fine: [540, 560], ultra: [720, 760] })[P.exportRes];
     const job = is2() ? await ENG.call('make', { p: P, res: P.exportRes, mold: $('#exMold').checked }, 'main') : null, f = job ? job.f : FC.buildForm(P, nc, nr), a = job ? job.an : FC.analyze(f), files = {}, base = (P.name || 'formcast').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'formcast';
-    const m = FC.formMesh(f);
+    if (job && P.rel && a.lockPct > 0) throw { message: 'nothing was saved, because at this quality ' + (a.lockPct >= .01 ? a.lockPct.toFixed(2) + '% of the surface' : 'one tiny spot') + ' would still catch in the mold. Move any shape or surface slider a little, or pick another quality, and export again.' };
+    let heldBack = ''; const m = FC.formMesh(f);
     if ($('#exForm').checked) files[`${base}-positive.stl`] = FC.stl(m, P.name);
-    if ($('#exMold').checked) { const q = job ? job.pieces : FC.moldPieces(f, a, Math.ceil(nc / a.seams.N) + 4, 1); q.forEach((pc, k) => files[`${base}-mold-part-${k + 1}-of-${q.length}${/cap|base/.test(pc.name) ? '-' + pc.name.replace(' ', '-') : ''}.stl`] = FC.stl(pc, 'mold part ' + (k + 1))); }
+    if ($('#exMold').checked) { const q = job ? job.pieces : FC.moldPieces(f, a, Math.ceil(nc / a.seams.N) + 4, 1), no = P.rel ? q.filter(e => e.left > 2) : []; if (no.length) heldBack = `The mold part files were left out, because ${no.map(e => e.name).join(' and ')} would still catch. The sculpture itself is free of undercuts.`; else q.forEach((pc, k) => files[`${base}-mold-part-${k + 1}-of-${q.length}${/cap|base/.test(pc.name) ? '-' + pc.name.replace(' ', '-') : ''}.stl`] = FC.stl(pc, 'mold part ' + (k + 1))); }
     const k = f.k, info = { design: P.name, units: 'mm', shrinkage_percent: P.shrink, fired_height_mm: P.height, print_height_with_spare_mm: +(f.H + f.spareH).toFixed(1), hole_after_firing_mm: +(f.spareR * 2 * (1 - P.shrink / 100)).toFixed(1), mold_parts: a.parts || a.seams.N, locked_area_percent: +a.lockPct.toFixed(3), seam_style: P.seamMode, triangles_positive: m.indices.length / 3 };
     if ($('#exJson').checked) files[`${base}-settings.json`] = fflate.strToU8(JSON.stringify({ formcast: 2, params: P, summary: info }, null, 2));
-    files['README.txt'] = fflate.strToU8(`Formcast export: ${P.name}\nClay: ${clayOf().name} (${P.finish === 'glazed' ? 'clear glaze' : 'biscuit'}), ${P.shrink}% total shrinkage\n\nAll files in millimetres, Z up. The positive is scaled up by ${P.shrink}% shrinkage, so it fires to ${P.height} mm tall.\nThe cylinder under the form is the pour spare. It becomes the Ø${info.hole_after_firing_mm} mm opening after firing.\n${P.seamMarks !== false ? 'The small raised ridges on the pour spare mark where each parting line starts: build the clay bed up to the tip of each ridge, then follow the line up the form (see the mold-lines picture).\n' : ''}Mold: ${partsLong(a)}, ${a.branch || P.seamMode === 'curved' ? 'parting lines follow the form' : 'straight vertical seams'}, ${a.lockPct < .05 ? 'no undercuts found' : a.lockPct.toFixed(2) + '% of the surface locks'}.\n${orderText(a) ? orderText(a) + '\n' : ''}Mold part files are optional: printable plaster-mold shapes, or a reference for where to put your clay bed.\n${$('#exPics').checked ? 'Pictures: *-mold-lines.png (top view and two side views, parting lines in green, parts numbered), *-white-porcelain.png and *-black-stoneware.png (biscuit renders).\n' : ''}`);
+    files['README.txt'] = fflate.strToU8(`Formcast export: ${P.name}\nClay: ${clayOf().name} (${P.finish === 'glazed' ? 'clear glaze' : 'biscuit'}), ${P.shrink}% total shrinkage\n\nAll files in millimetres, Z up. The positive is scaled up by ${P.shrink}% shrinkage, so it fires to ${P.height} mm tall.\nThe cylinder under the form is the pour spare. It becomes the Ø${info.hole_after_firing_mm} mm opening after firing.\n${P.seamMarks !== false ? 'The small raised ridges on the pour spare mark where each parting line starts: build the clay bed up to the tip of each ridge, then follow the line up the form (see the mold-lines picture).\n' : ''}Mold: ${partsLong(a)}, ${a.branch || P.seamMode === 'curved' ? 'parting lines follow the form' : 'straight vertical seams'}, ${a.lockPct < .05 ? 'no undercuts found' : a.lockPct.toFixed(2) + '% of the surface locks'}.\n${orderText(a) ? orderText(a) + '\n' : ''}${heldBack ? heldBack + '\n' : ''}Mold part files are optional: printable plaster-mold shapes, or a reference for where to put your clay bed.\n${$('#exPics').checked ? 'Pictures: *-mold-lines.png (top view and two side views, parting lines in green, parts numbered), *-white-porcelain.png and *-black-stoneware.png (biscuit renders).\n' : ''}`);
     if (!Object.keys(files).length) throw { message: 'Choose at least one file.' };
     if ($('#exPics').checked) { msg.innerHTML = '<p class="note">Rendering pictures…</p>'; await new Promise(r => setTimeout(r, 20)); Object.assign(files, await exportPictures(f, a, m, base)); applyLook(); }
     const zip = fflate.zipSync(files, { level: Object.values(files).reduce((t, f) => t + f.length, 0) > 8e7 ? 2 : 6 });
     if (!dl) { msg.innerHTML = '<div class="warn">Downloads are not available in this view. Open the page in claude.ai or the Claude app to save the file.</div>'; return; }
     msg.innerHTML = `<p class="note">Zip ready: ${(zip.length / 1e6).toFixed(1)} MB. Confirm the download…</p>`;
     await dl.save({ filename: base + '.zip', data: new Blob([zip], { type: 'application/zip' }) });
-    msg.innerHTML = `<div class="ok">Saved ${base}.zip (${(zip.length / 1e6).toFixed(1)} MB, ${Object.keys(files).length} files).</div>`;
+    msg.innerHTML = `<div class="ok">Saved ${base}.zip (${(zip.length / 1e6).toFixed(1)} MB, ${Object.keys(files).length} files).</div>` + (heldBack ? `<div class="warn">${heldBack}</div>` : '') + (stuck(a) ? `<div class="warn">This older design still catches on ${share(a.lockPct)} of its surface. Soften it first and export again before you print it.</div>` : '');
   } catch (e) {
     msg.innerHTML = `<div class="warn">${e && e.code === 'declined' ? 'Download cancelled.' : 'Export failed: ' + ((e && e.message) || e)}</div>`;
   } finally { btn.disabled = false; }
@@ -2934,18 +2994,18 @@ $('#serExport').addEventListener('click', async () => {
   const btn = $('#serExport'), msg = $('#serMsg'), list = chosen(); btn.disabled = true; msg.innerHTML = '<p class="note">Preparing…</p>';
   await new Promise(r => setTimeout(r, 30));
   try {
-    const files = {}, slug = s => s.replace(/[^\w\- ]+/g, ' ').trim().replace(/\s+/g, '-').toLowerCase();
+    const files = {}, skipped = [], slug = s => s.replace(/[^\w\- ]+/g, ' ').trim().replace(/\s+/g, '-').toLowerCase();
     const baseName = SER.items[0].variation.parent, folder = slug(baseName) + '-s' + SER.num;
     files[folder + '/series.json'] = fflate.strToU8(JSON.stringify({ formcast: 2, series: SER.num, strength: SER.strength, vary: SER.vary, original: SER.base, forms: list.map(it => ({ code: it.variation.code, params: it })) }, null, 2));
     for (let n = 0; n < list.length; n++) {
       const it = list[n], name = slug(it.variation.code);
       files[`${folder}/${name}-settings.json`] = fflate.strToU8(JSON.stringify({ formcast: 2, params: it }, null, 2));
-      if ($('#serStl').checked) { msg.innerHTML = `<p class="note">Building ${n + 1} of ${list.length}…</p>`; await new Promise(r => setTimeout(r, 15)); const f = it.eng === 2 ? (await ENG.call('make', { p: it, res: 'std' }, 'main')).f : FC.buildForm(it, 360, 380); if (it.eng !== 2 && it.seamMarks !== false) FC.analyze(f); files[`${folder}/${name}-positive.stl`] = FC.stl(FC.formMesh(f), it.name); }
+      if ($('#serStl').checked) { msg.innerHTML = `<p class="note">Building ${n + 1} of ${list.length}…</p>`; await new Promise(r => setTimeout(r, 15)); const f = it.eng === 2 ? await ENG.call('make', { p: it, res: 'std' }, 'main').then(q => { if (it.rel && q.an.lockPct > 0) { skipped.push(it.variation.code); return null; } return q.f; }) : FC.buildForm(it, 360, 380); if (it.eng !== 2 && it.seamMarks !== false) FC.analyze(f); if (f) files[`${folder}/${name}-positive.stl`] = FC.stl(FC.formMesh(f), it.name); }
     }
     const zip = fflate.zipSync(files, { level: Object.values(files).reduce((t, f) => t + f.length, 0) > 8e7 ? 2 : 6 });
     if (!dl) { msg.innerHTML = '<div class="warn">Downloads are not available in this view. Open the page in claude.ai or the Claude app to save the file.</div>'; return; }
     await dl.save({ filename: folder + '.zip', data: new Blob([zip], { type: 'application/zip' }) });
-    msg.innerHTML = `<div class="ok">Saved ${folder}.zip with ${list.length} forms (${(zip.length / 1e6).toFixed(1)} MB).</div>`;
+    msg.innerHTML = `<div class="ok">Saved ${folder}.zip with ${list.length} forms (${(zip.length / 1e6).toFixed(1)} MB).</div>` + (skipped.length ? `<div class="warn">No STL for ${skipped.join(', ')}: a tiny spot would still catch. Open that form, move a slider a little and export it on its own.</div>` : '');
   } catch (e) { msg.innerHTML = `<div class="warn">${e && e.code === 'declined' ? 'Download cancelled.' : 'Export failed: ' + ((e && e.message) || e)}</div>`; }
   finally { btn.disabled = false; }
 });

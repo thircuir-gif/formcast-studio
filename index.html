@@ -65,6 +65,9 @@ input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 4px var(-
 .row.pick{grid-template-columns:118px minmax(0,1fr)}
 .row select{width:100%;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:6px;padding:5px 7px;font-size:14px;font-family:inherit}
 .irr-off{opacity:.45}
+.oldnote{position:absolute;left:50%;top:60px;transform:translateX(-50%);display:flex;gap:12px;align-items:center;max-width:min(560px,calc(100% - 28px));background:rgba(20,19,17,.9);color:#e9e4da;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.4;z-index:3}
+.oldnote .btn{flex:none}
+@media(max-width:700px){.oldnote{flex-direction:column;align-items:stretch;top:auto;bottom:54px;width:calc(100% - 28px)}}
 [hidden]{display:none!important}
 #prof{width:100%;height:230px;display:block;background:var(--soft);border-radius:8px;touch-action:none;cursor:ns-resize}
 table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
@@ -164,8 +167,7 @@ tr.pick td{color:var(--jade);font-weight:700}
         <div id="s2-t2"></div>
         <h3>Fine detail</h3>
         <div id="s2-grain"></div>
-        <label class="check"><input type="checkbox" id="ease"> Ease undercuts (softens the pattern only where it would catch in the plaster)</label>
-        <p class="note">Sizes are fired millimetres, so a pattern keeps its scale when you change the size of the piece. “Perfectly smooth” is always there. For a pattern on one spot, use the Hand tab.</p>
+        <p class="note">Sizes are fired millimetres, so a pattern keeps its scale when you change the size of the piece. “Perfectly smooth” is always there. For a pattern on one spot, use the Hand tab. Where the relief would catch in the plaster it is softened, just there.</p>
         <div data-round>
         <h3>Smoothing of the form</h3>
         <div class="seg" id="finish">
@@ -204,7 +206,7 @@ tr.pick td{color:var(--jade);font-weight:700}
         <div class="grp" id="handHead">Your touches, in order</div>
         <div class="chips" id="handList" style="margin-top:6px"></div>
         <div class="btns" style="margin-top:6px"><button class="btn" id="handDel" hidden>Remove this touch</button><button class="btn" id="handClear" hidden>Remove all</button></div>
-        <p class="note">Touches stay on the form when you change its size or pattern, and Undo takes back the last one. The mold plan follows them.</p>
+        <p class="note">Touches stay on the form when you change its size or pattern, and Undo takes back the last one. The mold plan follows them, and a touch that would hook into the plaster is softened.</p>
       </section>
 
       <section class="pane" id="pane-base" hidden>
@@ -238,8 +240,9 @@ tr.pick td{color:var(--jade);font-weight:700}
         <label class="check"><input type="checkbox" id="seamMarks"> Guide ridges on the pour spare</label>
         <p class="note">A small raised ridge on the spare under the sculpture marks where each parting line starts. Build your clay bed up to the tip of each ridge. The ridges lean toward their own mold part, so they never lock, and the spare is cut off the cast, so the sculpture itself is untouched.</p>
         <div id="adaptMsg"></div>
-        <h3>Undercut by number of parts</h3>
-        <div style="overflow-x:auto"><table id="ptable"><thead><tr><th>Parts</th><th>Locked</th><th style="width:40%"></th></tr></thead><tbody></tbody></table></div>
+        <p class="note" id="relNote">Every form, pattern and touch is softened wherever it would catch, so every mold part pulls straight off. Few parts come first: a part is only added when softening alone would change the form too much.</p>
+        <h3>Parts compared <small>before softening</small></h3>
+        <div style="overflow-x:auto"><table id="ptable"><thead><tr><th>Parts</th><th>Would catch</th><th style="width:40%"></th></tr></thead><tbody></tbody></table></div>
         <h3>Plaster</h3>
         <div class="kv" id="plaster"></div>
         <p class="note">Mixed at 100 plaster to 70 water by weight, plus 10% for waste. <span class="guess">Estimate</span></p>
@@ -300,6 +303,7 @@ tr.pick td{color:var(--jade);font-weight:700}
       <div class="dims" id="dims"></div>
     </div>
     <div class="legend" id="legend" hidden></div>
+    <div class="oldnote" id="oldNote" role="status" hidden><span>This design was saved before every form had to release. About <b id="oldPct"></b> of its surface would catch in the mold.</span><button class="btn primary" id="oldFix">Soften it so it releases</button></div>
     <div class="busy" id="busy" hidden>Planning mold…</div>
   </main>
 </div>
@@ -841,7 +845,7 @@ function vary(parent, opt) {
   p.variation = { code, series: opt.series, index: opt.index, strength: opt.strength, vary: vs, parent: opt.baseName || parent.name };
   return p;
 }
-return { DEFAULTS, markGeom, TREATMENTS, irregularOn, vary, makeProfile, buildForm, analyze, formMesh, moldPieces, moldInfo, seamLines, volume, stl, checkClosed, rng, clamp, spareRad, spareAngles, surfaceInfo, fieldOf: p => { const L = buildField(p); return (th, t) => sampleField(L, th, t); } };
+return { adaptForm, DEFAULTS, markGeom, TREATMENTS, irregularOn, vary, makeProfile, buildForm, analyze, formMesh, moldPieces, moldInfo, seamLines, volume, stl, checkClosed, rng, clamp, spareRad, spareAngles, surfaceInfo, fieldOf: p => { const L = buildField(p); return (th, t) => sampleField(L, th, t); } };
 })();
 
 
@@ -1142,7 +1146,7 @@ function vnoise(x, y, z, salt) {
 // C2 blends: no crease in the curvature, so reflections stay unbroken across a joint
 const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * h * k / 6; }, smax = (a, b, k) => -smin(-a, -b, k);
 const isPierced = p => (p.holes > 0) || touchesOf(p).some(t => t.t === 'pierce');
-const isFree = p => p.kind === 'free' || isPierced(p);
+const VIAF = new Set(), isFree = p => p.kind === 'free' || isPierced(p) || !!p.rel && VIAF.has(lvKey(p)); // a bent turned form whose own overhangs would catch is built as a free form
 
 const DEF = {
   eng: 2, kind: 'round', fam: 'stone', fN: 3, fThick: 0.5, fSpread: 0.5, fBlend: 0.5, fVar: 0.4, fTwist: 0, wander: 0.15,
@@ -1459,7 +1463,7 @@ function turnedBody(p) {
 }
 // the finished body field, fired mm: fitted to the size asked for, foot wide enough for the light fitting, tunnels, flat ground
 let FLD = { k: '', v: null };
-const FREE_KEYS = ['kind', 'fam', 'fN', 'fThick', 'fSpread', 'fBlend', 'fVar', 'fTwist', 'wander', 'holes', 'holeMm', 'holeTall', 'holeSoft', 'holeDir', 'seed', 'height', 'width', 'depthRatio', 'opening', 'lean', 'leanDir', 'spareHeight', 'shrink'];
+const FREE_KEYS = ['kind', 'fam', 'fN', 'fThick', 'fSpread', 'fBlend', 'fVar', 'fTwist', 'wander', 'holes', 'holeMm', 'holeTall', 'holeSoft', 'holeDir', 'seed', 'height', 'width', 'depthRatio', 'opening', 'lean', 'leanDir', 'spareHeight', 'shrink', 'rel'];
 const bodyKey = p => (p.kind === 'free' ? '' : JSON.stringify(Object.keys(FC.DEFAULTS).concat(['secA', 'secM', 'secB', 'secAmt', 'bend', 'sway', 'swayN', 'axisDir']).filter(k => !['name', 'clay', 'finish', 'moldMode', 'moldParts', 'moldMax', 'seamMode', 'seamRotation', 'draft', 'plasterWall', 'adapt', 'seamMarks'].includes(k)).map(k => p[k]))) + JSON.stringify(FREE_KEYS.map(k => p[k])) + JSON.stringify(touchesOf(p).filter(t => t.t === 'pierce'));
 function freeField(p) {
   const key = bodyKey(p); if (FLD.k === key) return FLD.v;
@@ -1474,7 +1478,7 @@ function freeField(p) {
   } else g = turnedBody(p);
   const rf = Math.min(rO, R * 0.62) + 9, fk = p.kind === 'free' ? clamp(R * 0.35, 12, 45) : 14, foot = (x, y, z) => ellip(x, y, z - rf * 0.12, rf * 1.12, rf * 1.12, rf * 0.75);
   // tunnels
-  const HL = [], rh = rng(seed * 91 + 7), n = Math.round(p.holes || 0), rm = p.holeMm / 2; for (let i = 0; i < n; i++) { const a = (p.holeDir || 0) * Math.PI / 180 + (i ? i * 1.05 + 0.5 * (rh() - 0.5) : 0), t = n === 1 ? 0.56 : 0.32 + 0.44 * ((i * 0.618 + 0.3) % 1), tl = i ? 0.35 * (rh() - 0.5) : 0, q = rm * (i ? 0.62 + 0.45 * rh() : 1); HL.push({ c: [n > 1 ? R * 0.18 * (rh() - 0.5) : 0, n > 1 ? R * 0.18 * (rh() - 0.5) : 0, Math.max(H * t, q * p.holeTall + 16)], d: [Math.cos(a) * Math.cos(tl), Math.sin(a) * Math.cos(tl), Math.sin(tl)], r: q, tall: p.holeTall, soft: p.holeSoft }); }
+  const HL = [], rh = rng(seed * 91 + 7), n = Math.round(p.holes || 0), rm = p.holeMm / 2; for (let i = 0; i < n; i++) { const a = (p.holeDir || 0) * Math.PI / 180 + (p.rel ? (i % 2) * Math.PI / 2 + 0 * rh() : i ? i * 1.05 + 0.5 * (rh() - 0.5) : 0), t = n === 1 ? 0.56 : 0.32 + 0.44 * ((i * 0.618 + 0.3) % 1), tl = i ? 0.35 * (rh() - 0.5) * (p.rel ? 0 : 1) : 0, q = rm * (i ? 0.62 + 0.45 * rh() : 1); HL.push({ c: [n > 1 ? R * 0.18 * (rh() - 0.5) : 0, n > 1 ? R * 0.18 * (rh() - 0.5) : 0, Math.max(H * t, q * p.holeTall + 16)], d: [Math.cos(a) * Math.cos(tl), Math.sin(a) * Math.cos(tl), Math.sin(tl)], r: q, tall: p.holeTall, soft: p.holeSoft }); }
   for (const t of touchesOf(p)) if (t.t === 'pierce') { const q = t.pts[0]; HL.push({ c: [q[0] * R, q[1] * R, q[2] * H], d: unit3([q[3], q[4], q[5] * 0.6]), r: t.r, tall: 1, soft: Math.max(3, t.m) }); }
   const tun = HL.map(h => { const d = h.d, u = unit3([-d[1], d[0], 0]), v = [d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2], d[0] * u[1] - d[1] * u[0]], a = h.r, b = h.r * h.tall, m = Math.min(1, b / a); return (x, y, z) => { const X = x - h.c[0], Y = y - h.c[1], Z = z - h.c[2], s = X * d[0] + Y * d[1] + Z * d[2], fl = 1 + 0.16 * Math.min(4, (s / R) ** 2), U = (X * u[0] + Y * u[1] + Z * u[2]) / fl, V = (X * v[0] + Y * v[1] + Z * v[2]) / fl, e = Math.sqrt((U / a) ** 2 + (V / b) ** 2); return (e - 1) * a * m * (e < 0.3 ? 1 : 1); }; });
   const f0 = (x, y, z) => { let d = smin(g(x, y, z), foot(x, y, z), fk); if (tun.length) { let t = tun[0](x, y, z), k = HL[0].soft; for (let i = 1; i < tun.length; i++) { t = smin(t, tun[i](x, y, z), Math.max(8, Math.min(k, HL[i].soft))); } d = smax(d, -t, k); } return d; }, f = (x, y, z) => smax(f0(x, y, z), -z, 5.5);
@@ -1482,7 +1486,8 @@ function freeField(p) {
   // widest circle the ground allows for the pour hole
   let room = 1e9; for (let i = 0; i < 24; i++) { const a = i / 24 * TAU; let q = 4; while (q < R * 2 && f(Math.cos(a) * q, Math.sin(a) * q, 1.2) < 0) q += 1; room = Math.min(room, q); }
   const e = 14 + Math.max(0, R * 0.12), ex = p.kind === 'free' ? [R + e + Math.abs(C[0]) * S[0], R * Math.max(1, p.depthRatio) + e + Math.abs(C[1]) * S[1]] : (() => { const q = R * (1.25 + (p.lobes ? 2.4 * p.lobeDepth : 0) + p.irregular * 0.8 + (p.bumps ? p.bumpHeight * 1.3 : 0) + Math.max(0, p.push)) + H * (0.25 * p.lean + Math.abs(p.sway) * 0.4 + Math.abs(p.bend) / 100) + e; return [q, q * Math.max(1, p.depthRatio)]; })();
-  const sr = Math.min(rO, room * 0.9), v = { f, inHole, spareR: sr, clamped: rO > sr + 0.3, box: { mn: [-ex[0], -ex[1], 0], mx: [ex[0], ex[1], H * 1.08 + 10] }, key, k, area };
+  const sr = Math.min(rO, room * 0.9), v = { f, f0, inHole, spareR: sr, clamped: rO > sr + 0.3, box: { mn: [-ex[0], -ex[1], 0], mx: [ex[0], ex[1], H * 1.08 + 10] }, key, k, area };
+  if (p.rel && p.kind !== 'free') { const b = bounds(roundForm({ ...p, t1: 'none', t2: 'none', grainMm: 0, touches: [] }, 120, 140)); for (let e = 0; e < 3; e++) { if (e < 2) v.box.mn[e] = b.mn[e] / k - R * 0.06 - 4; v.box.mx[e] = b.mx[e] / k + R * 0.06 + 6; } }
   const G = smoothField(f0, v.box, clamp(Math.max(H, 2 * R) / 105, 1.7, 4)); v.fine = (x, y, z) => smax(G(x, y, z), -z, 5.5); v.mid = (() => { let q = null; return (x, y, z) => (q = q || smoothField(f0, v.box, clamp(Math.max(H, 2 * R) / 55, 3, 7)))(x, y, z) ; })();
   FLD = { k: key, v }; return v;
 }
@@ -1502,17 +1507,21 @@ function oneBody(m) { // a cut or an opening can leave crumbs hanging in the air
   let lo = 0; for (let i = 0; i < n; i++) if (P[3 * i + 2] < P[3 * lo + 2]) lo = i; const keep = root(lo); let gone = false; for (let i = 0; i < n && !gone; i++) gone = root(i) !== keep; if (!gone) return m;
   const id = new Int32Array(n).fill(-1), Q = [], J = []; let c = 0; for (let i = 0; i < n; i++) if (root(i) === keep) { id[i] = c++; Q.push(P[3 * i], P[3 * i + 1], P[3 * i + 2]); } for (let t = 0; t < I.length; t += 3) if (id[I[t]] >= 0) J.push(id[I[t]], id[I[t + 1]], id[I[t + 2]]); return { ...m, positions: Float32Array.from(Q), indices: Uint32Array.from(J) };
 }
-function bodyMesh(p, n) {
-  const F = freeField(p), id = F.key + '|' + n; const hit = BMC.find(q => q.id === id); if (hit) return hit.m;
+function bodyMesh(p, n, raw) {
+  const F = raw || !p.rel ? freeField(p) : relField(p), id = F.key + '|' + n; const hit = BMC.find(q => q.id === id); if (hit) return hit.m;
   const sp = p.spareHeight / F.k, body = n < 30000 ? (x, y, z) => smax(F.mid(x, y, z), -z, 5.5) : F.fine, all = (x, y, z) => { const c = hyp(x, y) - F.spareR, s = smax(c, -z - sp, 3), t = smax(s, z - 7, 1); return Math.min(body(x, y, z), t); };
   const box = { mn: [F.box.mn[0], F.box.mn[1], -sp - 1], mx: F.box.mx }, D = Math.max(p.height, p.width), area = F.area || (F.area = areaOf(RZ.polygonize(all, box, Math.max(4.5, D / 30), { project: 1 })));
-  let lv = 0; while (Math.sqrt(area * 4 ** lv / n) < clamp(D / 60, 3, 6) && lv < 5) lv++; const h = Math.max(1.3, Math.sqrt(area * 4 ** lv / n)) , m0 = oneBody(RZ.sound(q => RZ.polygonize(all, box, q, { project: 3 }), h)); let P = m0.positions, I = m0.indices;
+  let lv = 0; while (Math.sqrt(area * 4 ** lv / n) < (F.walls ? clamp(D / 110, 2, 3.4) : clamp(D / 60, 3, 6)) && lv < 5) lv++; const h = Math.max(F.walls ? 1 : 1.3, Math.sqrt(area * 4 ** lv / n)) , m0 = oneBody(RZ.sound(q => RZ.polygonize(all, box, q, { project: 3 }), h)); let P = m0.positions, I = m0.indices;
   const grad = (x, y, z, e, o) => { const a = all(x, y, z); o[0] = (all(x + e, y, z) - a) / e; o[1] = (all(x, y + e, z) - a) / e; o[2] = (all(x, y, z + e) - a) / e; return a; }, G = [0, 0, 0];
   for (let l = 0; l < lv; l++) {
     const nv = P.length / 3, E = new Map(), nt = I.length / 3, J = new Uint32Array(nt * 12), Q = new Float32Array((nv + nt * 1.5 + 10 | 0) * 3); Q.set(P); let c = nv, hh = h / 2 ** (l + 1);
     const mid = (a, b) => { const q = a < b ? a * 8388608 + b : b * 8388608 + a; let m = E.get(q); if (m === undefined) { m = c++; E.set(q, m); let x = (P[3 * a] + P[3 * b]) / 2, y = (P[3 * a + 1] + P[3 * b + 1]) / 2, z = (P[3 * a + 2] + P[3 * b + 2]) / 2; for (let it = 0; it < 2; it++) { const d = grad(x, y, z, 0.02, G), g2 = G[0] ** 2 + G[1] ** 2 + G[2] ** 2; if (g2 > 1e-4) { const s = clamp(d / g2, -hh * 0.5 / Math.sqrt(g2), hh * 0.5 / Math.sqrt(g2)); x -= G[0] * s; y -= G[1] * s; z -= G[2] * s; } if (Math.abs(d) < 0.004) break; } Q[3 * m] = x; Q[3 * m + 1] = y; Q[3 * m + 2] = z; } return m; };
     for (let t = 0, o = 0; t < nt; t++) { const a = I[3 * t], b = I[3 * t + 1], d = I[3 * t + 2], x = mid(a, b), y = mid(b, d), z = mid(d, a); J[o++] = a; J[o++] = x; J[o++] = z; J[o++] = x; J[o++] = b; J[o++] = y; J[o++] = z; J[o++] = y; J[o++] = d; J[o++] = x; J[o++] = y; J[o++] = z; }
     P = Q.slice(0, c * 3); I = J;
+  }
+  if (F.walls) for (let r = 0; r < 3; r++) { // near added clay the skin has creases: bring every corner fully onto it, then onto the creases
+    const o = []; for (let i = 0; i < P.length; i += 3) { if (!F.walls(P[i], P[i + 1], P[i + 2], o)) continue; for (let it = 0; it < 10; it++) { const d = grad(P[i], P[i + 1], P[i + 2], 0.03, G); if (Math.abs(d) < 0.01) break; const g2 = Math.max(0.2, G[0] ** 2 + G[1] ** 2 + G[2] ** 2), s = clamp(d / g2, -1.2, 1.2) * (it > 4 ? 0.6 : 1); P[i] -= G[0] * s; P[i + 1] -= G[1] * s; P[i + 2] -= G[2] * s; } }
+    setRidges(P, I, F);
   }
   const N = new Float32Array(P.length); for (let i = 0; i < P.length; i += 3) { grad(P[i], P[i + 1], P[i + 2], 0.05, G); const l = hyp(...G) || 1; N[i] = G[0] / l; N[i + 1] = G[1] / l; N[i + 2] = G[2] / l; }
   const m = { P, I, N, F, all, box }; BMC.unshift({ id, m }); BMC.length = Math.min(BMC.length, n > 4e5 ? 1 : 3); return m;
@@ -1521,11 +1530,12 @@ const areaOf = m => { let a = 0; const P = m.positions, I = m.indices; for (let 
 // pull directions, chosen on the smooth body so the plan does not depend on the pattern
 let PLN = { k: '', v: null };
 function pullsOf(p) {
-  const fx = p.moldMode === 'fixed', key = bodyKey(p) + [p.moldMode, fx ? p.moldParts : p.moldMax, fx ? p.seamRotation : 0]; if (PLN.k === key) return PLN.v; let dirs, table;
-  const m = bodyMesh(p, 6000), M = { positions: m.P, indices: m.I };
+  const fx = p.moldMode === 'fixed', key = bodyKey(p) + [!!p.rel, p.moldMode, fx ? p.moldParts : p.moldMax, fx ? p.seamRotation : 0]; if (PLN.k === key) return PLN.v; let dirs, table;
+  if (p.rel) { PLN = { k: key, v: softPlan(p) }; return PLN.v; }
+  const m = bodyMesh(p, 6000, true), M = { positions: m.P, indices: m.I };
   const even = (n, a0) => Array.from({ length: n }, (_, i) => { const a = a0 + (i + 0.5) / n * TAU; return [Math.cos(a), Math.sin(a), 0]; });
   if (fx) { const n = clamp(Math.round(p.moldParts), 2, 8); dirs = even(n, p.seamRotation * Math.PI / 180); table = [{ N: n, phi0: 0, lock: 0 }]; }
-  else { const mx = clamp(Math.round(p.moldMax), 2, 8), T = []; for (let n = 2; n <= mx; n++) { const q = RZ.planMold(M, { axis: [0, 0, -1], dirs: 18, draft: 0, cell: 2.4, maxParts: n }); if (T.length && q.dirs.length <= T[T.length - 1].dirs.length) break; T.push(q); if (q.lockPct < 0.05) break; } dirs = T[T.length - 1].dirs; for (const q of T) if (q.lockPct <= T[T.length - 1].lockPct + 0.05) { dirs = q.dirs; break; } table = T.map(q => ({ N: q.dirs.length, phi0: 0, lock: q.lockPct })); }
+  else { const mx = clamp(Math.round(p.moldMax), 2, 8), T = []; for (let n = 2; n <= mx; n++) { const q = RZ.planMold(M, { axis: [0, 0, -1], dirs: 18, draft: 0, cell: 2.4, maxParts: n }); if (T.length && q.dirs.length <= T[T.length - 1].dirs.length) break; T.push(q); if (q.lockPct < (p.rel ? 1 : 0.05)) break; } dirs = T[T.length - 1].dirs; for (const q of T) if (q.lockPct <= T[T.length - 1].lockPct + (p.rel ? 2.5 : 0.05)) { dirs = q.dirs; break; } table = T.map(q => ({ N: q.dirs.length, phi0: 0, lock: q.lockPct })); }
   dirs = dirs.slice().sort((a, b) => (a[2] > 0.9) - (b[2] > 0.9) || Math.atan2(a[1], a[0]) - Math.atan2(b[1], b[0])); PLN = { k: key, v: { dirs, table } }; return PLN.v;
 }
 const freeW = p => { const m = bodyMesh(p, 9000), P = [], I = []; for (let t = 0; t < m.I.length; t += 3) { const a = m.I[t], b = m.I[t + 1], c = m.I[t + 2]; if (Math.min(m.P[3 * a + 2], m.P[3 * b + 2], m.P[3 * c + 2]) > 0.3) I.push(a, b, c); } return sampler(m.P, I, 'F' + m.F.key); };
@@ -1533,7 +1543,7 @@ let FWC = { k: '', v: null };
 function freeForm(p, n) {
   const m = bodyMesh(p, n), F = m.F, k = F.k, { I, N } = m, nv = m.P.length / 3, P = Float32Array.from(m.P), sk = p.t1 !== 'none' || p.t2 !== 'none' || p.grainMm > 0 || touchesOf(p).some(t => t.t === 'patch'); let D = null, C = null;
   if (sk) { if (FWC.k !== F.key) FWC = { k: F.key, v: freeW(p) }; C = { W: FWC.v, R: p.width / 2, H: p.height }; const f = skinOf(p, C); if (f) { D = new Float32Array(nv); for (let i = 0; i < nv; i++) { const x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2]; if (z < 0.6) continue; const w = sstep(0.8, 8, z) * (F.inHole ? F.inHole(x, y, z) : 1); if (w > 0.003) D[i] = w * f(x, y, z, N[3 * i], N[3 * i + 1], N[3 * i + 2]); } } }
-  const f = { eng: 2, p, kind: 'free', branch: true, k, F, I, N, P0: m.P, D, C, H: 0, Wh: 0, spareR: F.spareR * k, spareClamped: F.clamped, spareH: Math.max(8, p.spareHeight), seat: false, tilt: 0, baseMinR: F.spareR * k * 1.1, rho: [], phi: [], cx: [0], cy: [0], z: [0], NC: 0, NR: 0 };
+  const f = { eng: 2, asked: n, p, kind: 'free', branch: true, k, F, I, N, P0: m.P, D, C, H: 0, Wh: 0, spareR: F.spareR * k, spareClamped: F.clamped, spareH: Math.max(8, p.spareHeight), seat: false, tilt: 0, baseMinR: F.spareR * k * 1.1, rho: [], phi: [], cx: [0], cy: [0], z: [0], NC: 0, NR: 0 };
   return f;
 }
 // neighbours of every vertex, as one flat list
@@ -1553,6 +1563,7 @@ function easeFree(f, dirs, mm) {
 }
 function finishFree(f, dirs) { // pattern, hand work and guide ridges onto the mesh, in print mm
   const { P0, N, D, k, p, I } = f, nv = P0.length / 3, P = new Float32Array(P0.length); for (let i = 0; i < nv; i++) { const d = D ? D[i] : 0; for (let c = 0; c < 3; c++) P[3 * i + c] = (P0[3 * i + c] + N[3 * i + c] * d) * k; }
+  if (f.B) for (let i = 0; i < P.length; i++) P[i] += f.B[i] - P0[i] * k;
   touchMesh(f, P);
   if (dirs && p.seamMarks !== false) { const a = dirs.filter(d => d[2] < 0.9).map(d => Math.atan2(d[1], d[0])).sort((x, y) => x - y), M = a.map((v, i) => i + 1 < a.length ? (v + a[i + 1]) / 2 : (v + a[0] + TAU) / 2), hw = 2.2 / f.spareR; f.marks = M; for (let i = 0; i < nv; i++) { const z = P[3 * i + 2]; if (z > -1.5 || z < -f.spareH + 1.5) continue; const x = P[3 * i], y = P[3 * i + 1], r = hyp(x, y); if (r < f.spareR * 0.97) continue; let b = 9; for (const s of M) b = Math.min(b, Math.abs(wrapPi(Math.atan2(y, x) - s))); const e = 1.6 * Math.max(0, 1 - b / Math.max(hw, 1.4 * Math.sqrt(f.F.area / nv) * k / f.spareR)); P[3 * i] *= (r + e) / r; P[3 * i + 1] *= (r + e) / r; } }
   let zt = 0, wh = 0; for (let i = 0; i < P.length; i += 3) { if (P[i + 2] > zt) zt = P[i + 2]; const r = Math.max(Math.abs(P[i]), Math.abs(P[i + 1])); if (r > wh) wh = r; } f.H = zt; f.Wh = wh; f.pole = [0, 0, zt]; f.mesh = { positions: P, indices: I, vStart: 0 }; return f;
@@ -1560,6 +1571,7 @@ function finishFree(f, dirs) { // pattern, hand work and guide ridges onto the m
 // a patterned form is shared out by its smooth body, so the parting lines run calmly through the pattern
 function shareOut(f, dirs) { const c = classifyFree({ positions: f.P0.map(v => v * f.k), indices: f.I }, dirs, { draft: 0, cell: Math.max(1.2, Math.sqrt(f.F.area / (f.P0.length / 3)) * f.k * 1.3), minSpot: 9 }).cls; return Int8Array.from(c, v => v >= 200 ? -1 : v % 100); }
 function analyzeFree(f) {
+  if (f.rel) return f.rel;
   const p = f.p, plan = f.plan, dirs = plan.dirs, an = classifyFree(f.mesh, dirs, { draft: p.draft, cell: Math.max(1.2, Math.sqrt(f.F.area / (f.P0.length / 3)) * f.k * 1.3), minSpot: 9, pref: f.lab0 }), nV = f.mesh.positions.length / 3, state = new Uint8Array(nV), I = f.mesh.indices, P = f.mesh.positions;
   for (let t = 0; t < an.cls.length; t++) { const s = an.cls[t] >= 200 ? 2 : an.cls[t] >= 100 ? 1 : 0; if (s) for (let e = 0; e < 3; e++) state[I[3 * t + e]] = Math.max(state[I[3 * t + e]], s); }
   const n = dirs.length, caps = dirs.filter(d => d[2] > 0.9).length; f.dirs = dirs;
@@ -1567,10 +1579,10 @@ function analyzeFree(f) {
 }
 // which part each triangle comes out with: free along its pull, calm borders, small specks ignored
 function classifyFree(mesh, dirs, opt) {
-  const T = RZ.triInfo(mesh), I = mesh.indices, nt = T.nt, nd = dirs.length, sd = Math.sin(opt.draft * Math.PI / 180), masks = dirs.map(d => RZ.freeAlong(mesh, T, d, opt.cell, 0.02)), adj = new Int32Array(nt * 3).fill(-1), E = new Map();
+  const T = RZ.triInfo(mesh), I = mesh.indices, nt = T.nt, nd = dirs.length, sd = Math.sin(opt.draft * Math.PI / 180), masks = opt.masks || dirs.map(d => RZ.freeAlong(mesh, T, d, opt.cell, 0.02)), adj = new Int32Array(nt * 3).fill(-1), E = new Map();
   for (let t = 0; t < nt; t++) for (let e = 0; e < 3; e++) { const a = I[3 * t + e], b = I[3 * t + (e + 1) % 3], k = a < b ? a * 8388608 + b : b * 8388608 + a, o = E.get(k); if (o === undefined) E.set(k, 3 * t + e); else { adj[3 * t + e] = o / 3 | 0; adj[o] = t; E.delete(k); } }
   const fm = new Uint8Array(nt), lab = new Int8Array(nt).fill(-1), dot = (t, i) => T.N[3 * t] * dirs[i][0] + T.N[3 * t + 1] * dirs[i][1] + T.N[3 * t + 2] * dirs[i][2];
-  for (let t = 0; t < nt; t++) { let bv = -2; for (let i = 0; i < nd; i++) { const v = dot(t, i); if (masks[i][t] || (v > -0.06 && v <= 0.02)) { fm[t] |= 1 << i; if (v > bv) { bv = v; lab[t] = i; } } } }
+  for (let t = 0; t < nt; t++) { let bv = -2; for (let i = 0; i < nd; i++) { const v = dot(t, i); if (masks[i][t] || !opt.masks && (v > -0.06 && v <= 0.02)) { fm[t] |= 1 << i; if (v > bv) { bv = v; lab[t] = i; } } } }
   const cnt = new Int32Array(nd); for (let pass = 0; pass < 14; pass++) { let ch = 0; for (let t = 0; t < nt; t++) { if (lab[t] < 0 || !(fm[t] & (fm[t] - 1))) continue; cnt.fill(0); for (let e = 0; e < 3; e++) { const o = adj[3 * t + e]; if (o >= 0 && lab[o] >= 0) cnt[lab[o]]++; } let b = lab[t]; for (let i = 0; i < nd; i++) if ((fm[t] >> i & 1) && cnt[i] > cnt[b]) b = i; if (b !== lab[t]) { lab[t] = b; ch++; } } if (!ch) break; }
   const pr = opt.pref, hold = pr && new Uint8Array(nt); if (pr) for (let t = 0; t < nt; t++) if (pr[t] >= 0) { lab[t] = pr[t]; hold[t] = fm[t] >> pr[t] & 1 ? 0 : 1; }
   const seen = new Uint8Array(nt), cls = new Uint8Array(nt); let locked = 0, flat = 0;
@@ -1579,15 +1591,15 @@ function classifyFree(mesh, dirs, opt) {
   if (pr) { seen.fill(0); for (let t0 = 0; t0 < nt; t0++) if (hold[t0] && !seen[t0]) { const q = [t0]; seen[t0] = 1; let a = 0; for (let i = 0; i < q.length; i++) { a += T.A[q[i]]; for (let e = 0; e < 3; e++) { const o = adj[3 * q[i] + e]; if (o >= 0 && hold[o] && !seen[o]) { seen[o] = 1; q.push(o); } } } if (a < opt.minSpot) for (const t of q) hold[t] = 0; } }
   for (let t = 0; t < nt; t++) { if (lab[t] < 0 || hold && hold[t]) { cls[t] = 200; locked += T.A[t]; continue; } const f = dot(t, lab[t]) < sd; cls[t] = lab[t] + (f ? 100 : 0); if (f) flat += T.A[t]; }
   const lines = []; for (let t = 0; t < nt; t++) for (let e = 0; e < 3; e++) { const o = adj[3 * t + e]; if (o > t && lab[o] >= 0 && lab[t] >= 0 && lab[o] !== lab[t]) lines.push([I[3 * t + e], I[3 * t + (e + 1) % 3]]); }
-  return { cls, lines, lockPct: 100 * locked / T.area, flatPct: 100 * flat / T.area };
+  return { cls, lines, adj, lockPct: 100 * locked / T.area, flatPct: 100 * flat / T.area };
 }
 // how far a point is from the finished skin (print mm), for cutting the plaster parts
 function skinField(f) {
   const P = f.mesh.positions, N = vnormals(P, f.mesh.indices, new Float32Array(P.length)), c = 5, B = new Map(), K = (a, b, d) => ((a + 512) * 1024 + b + 512) * 1024 + d + 512, step = Math.max(1, Math.floor(P.length / 3 / 140000)); for (let i = 0; i < P.length / 3; i += step) { const q = K(Math.floor(P[3 * i] / c), Math.floor(P[3 * i + 1] / c), Math.floor(P[3 * i + 2] / c)); let l = B.get(q); if (!l) B.set(q, l = []); l.push(i); }
-  const body = bodyMesh(f.p, 9000).all, k = f.k; return (x, y, z) => { const X = Math.floor(x / c), Y = Math.floor(y / c), Z = Math.floor(z / c); let b = 1e9, m = -1; for (let a = X - 1; a <= X + 1; a++) for (let d = Y - 1; d <= Y + 1; d++) for (let e = Z - 1; e <= Z + 1; e++) { const l = B.get(K(a, d, e)); if (l) for (const i of l) { const q = (x - P[3 * i]) ** 2 + (y - P[3 * i + 1]) ** 2 + (z - P[3 * i + 2]) ** 2; if (q < b) { b = q; m = i; } } } if (m < 0) { const v = body(x / k, y / k, z / k) * k; return v < 0 ? Math.min(v, -4) : Math.max(v, 4); } return (x - P[3 * m]) * N[3 * m] + (y - P[3 * m + 1]) * N[3 * m + 1] + (z - P[3 * m + 2]) * N[3 * m + 2]; };
+  const body = bodyMesh(f.p, 9000).all, k = f.k; const at = (x, y, z) => { const X = Math.floor(x / c), Y = Math.floor(y / c), Z = Math.floor(z / c); let b = 1e9, m = -1; for (let a = X - 1; a <= X + 1; a++) for (let d = Y - 1; d <= Y + 1; d++) for (let e = Z - 1; e <= Z + 1; e++) { const l = B.get(K(a, d, e)); if (l) for (const i of l) { const q = (x - P[3 * i]) ** 2 + (y - P[3 * i + 1]) ** 2 + (z - P[3 * i + 2]) ** 2; if (q < b) { b = q; m = i; } } } if (m < 0 && at.side) return at.side(x, y, z); if (m < 0) { const v = body(x / k, y / k, z / k) * k; return v < 0 ? Math.min(v, -4) : Math.max(v, 4); } return (x - P[3 * m]) * N[3 * m] + (y - P[3 * m + 1]) * N[3 * m + 1] + (z - P[3 * m + 2]) * N[3 * m + 2]; }; return at;
 }
 function branchInfo(f) { const b = RZ.bounds(f.mesh), w = f.p.plasterWall, sx = b.mx[0] - b.mn[0] + 2 * w, sy = b.mx[1] - b.mn[1] + 2 * w; return { Rc: Math.max(sx, sy) / 2, Hm: f.H + f.spareH + w, zBot: -f.spareH, zTop: f.H + w, box: [sx, sy] }; }
-function branchMold(f, an) { const h = Math.max(2.4, f.H / 130), r = RZ.moldBlocks(skinField(f), f.mesh, an.cls, an.dirs, f.p.plasterWall, h, { P: [0, 0, 0], A: [0, 0, -1], R: f.spareR, H: f.spareH }); return r.blocks.map((m, i) => ({ positions: m.positions, indices: m.indices, pull: Math.atan2(an.dirs[i][1], an.dirs[i][0]), dir: an.dirs[i], name: an.dirs[i][2] > 0.9 ? 'top cap' : 'part ' + (i + 1) })); }
+function branchMold(f, an) { if (an.shares) return releasedMold(f, an); const h = Math.max(2.4, f.H / 130), r = RZ.moldBlocks(skinField(f), f.mesh, an.cls, an.dirs, f.p.plasterWall, h, { P: [0, 0, 0], A: [0, 0, -1], R: f.spareR, H: f.spareH }); return r.blocks.map((m, i) => ({ positions: m.positions, indices: m.indices, pull: Math.atan2(an.dirs[i][1], an.dirs[i][0]), dir: an.dirs[i], name: an.dirs[i][2] > 0.9 ? 'top cap' : 'part ' + (i + 1) })); }
 
 // ---------- meshes ----------
 function spareRing(f, z, P, o) { const a = FF.spareAngles(f), c = [f.cx[0], f.cy[0]]; for (let i = 0; i < f.NC; i++) { const r = FF.spareRad(f, a[i]); P[o++] = c[0] + r * Math.cos(a[i]); P[o++] = c[1] + r * Math.sin(a[i]); P[o++] = z; } return o; }
@@ -1613,6 +1625,7 @@ function normals(f, base) { // unit normals of the rings (base: without skin)
 }
 function analyze(f) {
   if (f.mesh) return analyzeFree(f);
+  if (f.rel) return f.rel;
   if (!f._cap) { // a top cap only where it earns its place
     f._cap = 'no'; const a = analyze(f); if (f.plain) { f._cap = null; return a; } f._cap = 'yes'; const b = analyze(f); f._cap = null; const pick = b.lockPct < a.lockPct - 0.4 ? b : a; f.marks = f.p.seamMarks === false ? null : pick.seams.sig[0].slice(); return pick; }
   const { NC, NR, phi } = f, p = f.p, B = normals(f, true), F = normals(f, false), sd = Math.sin(p.draft * Math.PI / 180);
@@ -1624,7 +1637,7 @@ function analyze(f) {
   const share = (() => { let a = 0, t = 0; for (let j = 0; j < NR; j++) for (let i = 0; i < NC; i++) { t += B.w[j * NC + i]; if (j >= jBot && j < jTop) a += B.w[j * NC + i]; } return a / t; })();
   const best = n => { if (p.moldMode === 'fixed') { const a = p.seamRotation * Math.PI / 180; return { N: n, phi0: a, lock: cost(n, a) * share }; } let b = null; const sl = TAU / n, st = Math.max(6, Math.round(48 / n)); for (let i = 0; i < st; i++) { const a = i / st * sl, l = cost(n, a); if (!b || l < b.lock - 1e-9) b = { N: n, phi0: a, lock: l }; } for (let i = -2; i <= 2; i++) { const a = b.phi0 + i * sl / st / 3, l = cost(n, a); if (l < b.lock - 1e-9) b = { N: n, phi0: a, lock: l }; } b.lock *= share; return b; };
   const table = []; for (let n = 2; n <= clamp(Math.round(p.moldMax), 2, 8); n++) table.push(best(n));
-  let pk; if (p.moldMode === 'fixed') pk = table.find(t => t.N === Math.round(p.moldParts)) || best(clamp(Math.round(p.moldParts), 2, 8)); else { const mn = Math.min(...table.map(t => t.lock)), rough = 2; pk = table.find(t => t.N >= rough && t.lock <= Math.max(0.1, mn + 0.15)) || table[table.length - 1]; }
+  let pk; if (p.moldMode === 'fixed') pk = table.find(t => t.N === Math.round(p.moldParts)) || best(clamp(Math.round(p.moldParts), 2, 8)); else { const mn = Math.min(...table.map(t => t.lock)), rough = 2; pk = table.find(t => t.N >= rough && t.lock <= (p.rel ? Math.max(1, mn + 2.5) : Math.max(0.1, mn + 0.15))) || table[table.length - 1]; }
   // parting lines: straight, or sliding along the form to where the surface turns away
   const n = pk.N, sl = TAU / n, psi = [], sig = Array.from({ length: NR }, () => new Array(n)); for (let q = 0; q < n; q++) psi.push(pk.phi0 + (q + 0.5) * sl);
   for (let q = 0; q < n; q++) {
@@ -1716,12 +1729,302 @@ function seamLines(f, an) {
 }
 function bounds(f) { if (f.mesh) { const b = RZ.bounds({ positions: f.mesh.positions }); return b; } const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9]; for (let j = 0; j < f.NR; j++) for (let i = 0; i < f.NC; i++) { const id = j * f.NC + i, q = [f.cx[j] + f.rho[id] * Math.cos(f.phi[id]), f.cy[j] + f.rho[id] * Math.sin(f.phi[id]), f.z[j] + f.zo[id]]; for (let c = 0; c < 3; c++) { mn[c] = Math.min(mn[c], q[c]); mx[c] = Math.max(mx[c], q[c]); } } return { mn, mx }; }
 
+const SPOTS = {"170mu5i":[[-34.6,-61,204,4]]};
+
+// ---------- nothing ever catches: p.rel ----------
+// Seen along its own pull, every spot of the sculpture must have a clear way out. The clay is filled where the smooth body would lock,
+// with a little draft, and patterns and hand work are held back only as far as they would hook into the plaster.
+const REL_BODY = 0.34, REL_TOL = 0.42; // print mm a spot may sit behind an edge before it counts as catching (below what drying clay gives back)
+function pullFrame(d) { const ex = Math.abs(d[2]) > 0.95 ? [1, 0, 0] : unit3([-d[1], d[0], 0]), ey = cross3(d, ex); return [ex, ey]; }
+// the height map of a mesh seen against a pull
+function tops(P, I, d, cell, owner) {
+  const [ex, ey] = pullFrame(d), nv = P.length / 3, U = new Float32Array(nv), V = new Float32Array(nv), W = new Float32Array(nv); let a0 = 1e9, b0 = 1e9, a1 = -1e9, b1 = -1e9;
+  for (let i = 0; i < nv; i++) { const x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2], u = x * ex[0] + y * ex[1] + z * ex[2], v = x * ey[0] + y * ey[1] + z * ey[2]; U[i] = u; V[i] = v; W[i] = x * d[0] + y * d[1] + z * d[2]; if (u < a0) a0 = u; if (u > a1) a1 = u; if (v < b0) b0 = v; if (v > b1) b1 = v; }
+  a0 = (Math.floor(a0 / cell) - 2) * cell; b0 = (Math.floor(b0 / cell) - 2) * cell; const gx = Math.ceil((a1 - a0) / cell) + 3, gy = Math.ceil((b1 - b0) / cell) + 3, top = new Float32Array(gx * gy).fill(-1e9), own = owner ? new Int32Array(gx * gy).fill(-1) : null, ic = 1 / cell;
+  for (let i = 0; i < nv; i++) { U[i] = (U[i] - a0) * ic; V[i] = (V[i] - b0) * ic; }
+  const M = { U, V, W, top, own, gx, gy, cell, a0, b0, ex, ey, d }; raster(M, I); return M;
+}
+function raster(M, I, pick) { const { U, V, W, top, own, gx, gy } = M;
+  for (let t = 0; t < I.length; t += 3) { if (pick && !pick[t / 3]) continue;
+    const a = I[t], b = I[t + 1], c = I[t + 2], x0 = U[a], y0 = V[a], x1 = U[b], y1 = V[b], x2 = U[c], y2 = V[c], den = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2); if (den < 1e-9 && den > -1e-9) continue;
+    const i0 = Math.ceil(Math.min(x0, x1, x2) - 1e-6), i1 = Math.floor(Math.max(x0, x1, x2) + 1e-6), j0 = Math.ceil(Math.min(y0, y1, y2) - 1e-6), j1 = Math.floor(Math.max(y0, y1, y2) + 1e-6); if (i0 > i1 || j0 > j1) continue; const q = 1 / den, w0 = W[a], w1 = W[b], w2 = W[c];
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const l0 = ((y1 - y2) * (i - x2) + (x2 - x1) * (j - y2)) * q; if (l0 < -1e-5) continue; const l1 = ((y2 - y0) * (i - x2) + (x0 - x2) * (j - y2)) * q; if (l1 < -1e-5 || l0 + l1 > 1.00001) continue; const w = l0 * w0 + l1 * w1 + (1 - l0 - l1) * w2, k = j * gx + i; if (w > top[k]) { top[k] = w; if (own) own[k] = t / 3; } }
+  }
+}
+// corners moved: the map only grows, so it can say blocked where it is not any more, never the other way round
+function moved(M, P, I, w) { const { U, V, W, gx, gy, ex, ey, d, a0, b0, cell } = M, nt = I.length / 3, pick = new Uint8Array(nt); for (let i = 0; i < w.length; i++) if (w[i]) { const x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2]; U[i] = clamp((x * ex[0] + y * ex[1] + z * ex[2] - a0) / cell, 1, gx - 2); V[i] = clamp((x * ey[0] + y * ey[1] + z * ey[2] - b0) / cell, 1, gy - 2); W[i] = x * d[0] + y * d[1] + z * d[2]; } for (let t = 0; t < nt; t++) if (w[I[3 * t]] || w[I[3 * t + 1]] || w[I[3 * t + 2]]) pick[t] = 1; raster(M, I, pick); return M; }
+const DISC = new Map(); function disc(r) { let l = DISC.get(r); if (!l) { l = []; const n = Math.ceil(r); for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) if (i * i + j * j <= r * r) l.push([i, j]); l.sort((a, b) => a[0] ** 2 + a[1] ** 2 - b[0] ** 2 - b[1] ** 2); DISC.set(r, l); } return l; }
+// can the middle of triangle t leave along this pull, give or take the tolerance
+function clearAt(M, I, t, ds) { const a = I[3 * t], b = I[3 * t + 1], c = I[3 * t + 2], u = (M.U[a] + M.U[b] + M.U[c]) / 3, v = (M.V[a] + M.V[b] + M.V[c]) / 3, w = (M.W[a] + M.W[b] + M.W[c]) / 3 + 0.04, i = Math.round(u), j = Math.round(v); if (M.top[j * M.gx + i] <= w) return true; for (let e = 1; e < ds.length; e++) { const x = i + ds[e][0], y = j + ds[e][1]; if (x < 0 || y < 0 || x >= M.gx || y >= M.gy || M.top[y * M.gx + x] <= w) return true; } return false; }
+const cellFor = P => { let m = 0; for (let i = 0; i < P.length; i++) { const v = Math.abs(P[i]); if (v > m) m = v; } return clamp(Math.ceil(m / 1400 * 25) / 25, 0.2, 0.32); };
+// which triangles catch, each with its own part
+function catches(P, I, lab, dirs, owner) { let low = 1e9; for (let i = 2; i < P.length; i += 3) if (P[i] < low) low = P[i]; low += 4.5; const nt = I.length / 3, out = new Uint8Array(nt), cell = cellFor(P), ds = disc(REL_TOL / cell), who = []; let n = 0; dirs.forEach((d, q) => { const M = tops(P, I, d, cell, owner); for (let t = 0; t < nt; t++) if (lab[t] === q && P[3 * I[3 * t] + 2] >= low && !clearAt(M, I, t, ds)) { out[t] = 1; n++; if (owner) { const a = I[3 * t], b = I[3 * t + 1], c = I[3 * t + 2], y = Math.round((M.V[a] + M.V[b] + M.V[c]) / 3), x = Math.round((M.U[a] + M.U[b] + M.U[c]) / 3); for (const [e, g] of ds) { const k = M.own[(y + g) * M.gx + x + e]; if (k >= 0 && who[who.length - 1] !== k) who.push(k); } } } }); return { out, n, who }; }
+// the last fraction of a millimetre: spots of the body still behind an edge slide out from under it
+function fillOut(P, I, dirs, rounds = 24, lab0) {
+  let low = 1e9; for (let i = 2; i < P.length; i += 3) if (P[i] < low) low = P[i]; low += 4.5; // the rim of the spare is open below
+  const nt = I.length / 3, nv = P.length / 3, cell = cellFor(P), ds = disc(REL_BODY / cell), wide = disc(9 / cell), mv = new Float32Array(P.length), w = new Uint8Array(nv); let first = -1, left = 0, masks, best = null, bestAt = 0, Ms = null; const trail = [];
+  for (let it = 0; ; it++) {
+    Ms = it % 3 ? Ms.map(M => moved(M, P, I, w)) : dirs.map(d => tops(P, I, d, cell)); masks = Ms.map((M, q) => { const m = new Uint8Array(nt); for (let t = 0; t < nt; t++) if ((!lab0 || lab0[t] === q) && (P[3 * I[3 * t] + 2] < low || clearAt(M, I, t, ds))) m[t] = 1; return m; });
+    const bad = []; for (let t = 0; t < nt; t++) { let ok = false; for (const m of masks) if (m[t]) { ok = true; break; } if (!ok) bad.push(t); } left = bad.length; trail.push(left); if (first < 0) first = left; if (!best || left < best.left) bestAt = it, best = { left, masks, bad, P: P.slice() }; if (!left || it >= rounds || !it && left > 6000 && rounds < 9) break;
+    if (it - bestAt > 2) break;
+    // vertices behind an edge slide to the nearest way out; a facet that bridges a ridge gives its nearest corner to the ridge
+    const room = (M, u, v, z, lim) => { const i = Math.round(u), j = Math.round(v); let bd = 1e9, bx = 0, by = 0; for (const [c, d] of wide) { const r0 = Math.sqrt(c * c + d * d); if (r0 > lim + 1 || r0 > bd + 1) break; const x = i + c, y = j + d, r = hyp(x - u, y - v); if (r < bd && (x < 0 || y < 0 || x >= M.gx || y >= M.gy || M.top[y * M.gx + x] <= z)) { bd = r; bx = x - u; by = y - v; } } return [bd, bx, by]; };
+    w.fill(0); mv.fill(0); const st = new Uint8Array(nv), F = Ms.map((_, q) => pullFrame(dirs[q]));
+    const put = (v, x, y, z) => { if (w[v]) return; w[v] = 1; mv[3 * v] = x; mv[3 * v + 1] = y; mv[3 * v + 2] = z; };
+    for (const t of bad) { let mine = true; for (let e = 0; e < 3; e++) { const v = I[3 * t + e]; if (!st[v]) { let b = [1e9, 0, 0], k = 0; Ms.forEach((M, q) => { const r = room(M, M.U[v], M.V[v], M.W[v] + 0.03, Math.min(9 / cell, b[0])); if (r[0] < b[0]) { b = r; k = q; } }); st[v] = b[0] * cell > REL_BODY * 0.8 ? 2 : 1; if (st[v] === 2 && b[0] < 1e8) put(v, ...[0, 1, 2].map(e2 => (F[k][0][e2] * b[1] + F[k][1][e2] * b[2]) * cell)); } if (st[v] === 2) mine = false; }
+      if (!mine) continue; const a = 3 * I[3 * t], b = 3 * I[3 * t + 1], c = 3 * I[3 * t + 2], C = [0, 1, 2].map(e => (P[a + e] + P[b + e] + P[c + e]) / 3), n = unit3(cross3([P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]], [P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]])); let g = null;
+      for (let s = 0.1; s < 5 && !g; s += 0.15) { const X = C.map((v, e) => v + n[e] * s); for (let q = 0; q < dirs.length && !g; q++) { const M = Ms[q], L = (f, o) => (X[0] * f[0] + X[1] * f[1] + X[2] * f[2] - o) / cell; if (room(M, L(F[q][0], M.a0), L(F[q][1], M.b0), X[0] * dirs[q][0] + X[1] * dirs[q][1] + X[2] * dirs[q][2] + 0.03, 0.9)[0] < 0.75) g = X; } }
+      if (!g) continue; if (it > 5 && it % 2) { for (const v of [a, b, c]) put(v / 3, g[0] - P[v], g[1] - P[v + 1], g[2] - P[v + 2]); continue; } let bv = -1, bd = 1e9; for (const v of [a, b, c]) { const d = (P[v] - g[0]) ** 2 + (P[v + 1] - g[1]) ** 2 + (P[v + 2] - g[2]) ** 2; if (d < bd && !w[v / 3]) { bd = d; bv = v; } } if (bv >= 0) put(bv / 3, g[0] - P[bv], g[1] - P[bv + 1], g[2] - P[bv + 2]); }
+    for (let v = 0; v < nv; v++) if (w[v]) { for (let e = 0; e < 3; e++) P[3 * v + e] += mv[3 * v + e]; if (P[3 * v + 2] < 0 && P[3 * v + 2] > -1) P[3 * v + 2] = 0; }
+  }
+  P.set(best.P); if (best.left && best.left < 400) { const n = tidy(P, I, dirs, lab0); if (n >= best.left) P.set(best.P); else { const Ms = dirs.map(d => tops(P, I, d, cell)); best.masks = Ms.map((M, q) => { const m = new Uint8Array(nt); for (let t = 0; t < nt; t++) if ((!lab0 || lab0[t] === q) && (P[3 * I[3 * t] + 2] < low || clearAt(M, I, t, ds))) m[t] = 1; return m; }); best.bad = []; for (let t = 0; t < nt; t++) if (!best.masks.some(m => m[t])) best.bad.push(t); best.left = best.bad.length; trail.push(best.left); } }
+  return { trail, bad: best.bad, masks: best.masks, first: first / nt * 100, left: best.left / nt * 100 };
+}
+// a handful of facets left: each corner tries small steps until every facet around it is clear
+function tidy(P, I, dirs, lab, rounds = 6) {
+  let low = 1e9; for (let i = 2; i < P.length; i += 3) if (P[i] < low) low = P[i]; low += 4.5; const nt = I.length / 3, cell = cellFor(P), ds = disc((lab ? REL_TOL - 0.06 : REL_BODY) / cell), F = dirs.map(pullFrame); let best = null, first = -1;
+  for (let it = 0; it <= rounds; it++) {
+    const Ms = dirs.map(d => tops(P, I, d, cell)), ok = (x, y, z, t) => { for (let q = 0; q < Ms.length; q++) { if (lab && lab[t] !== q) continue; const M = Ms[q], [ex, ey] = F[q], d = dirs[q], i = Math.round((x * ex[0] + y * ex[1] + z * ex[2] - M.a0) / cell), j = Math.round((x * ey[0] + y * ey[1] + z * ey[2] - M.b0) / cell), w = x * d[0] + y * d[1] + z * d[2] + 0.03; for (const [a, b] of ds) { const k = i + a, l = j + b; if (k < 0 || l < 0 || k >= M.gx || l >= M.gy || M.top[l * M.gx + k] <= w) return true; } } return false; };
+    const clear = t => { const a = 3 * I[3 * t], b = 3 * I[3 * t + 1], c = 3 * I[3 * t + 2]; return P[a + 2] < low || ok((P[a] + P[b] + P[c]) / 3, (P[a + 1] + P[b + 1] + P[c + 1]) / 3, (P[a + 2] + P[b + 2] + P[c + 2]) / 3, t); };
+    const bad = []; for (let t = 0; t < nt; t++) if (!clear(t)) bad.push(t); if (first < 0) first = bad.length; if (!best || bad.length < best.n) best = { n: bad.length, P: P.slice() }; if (!bad.length || it === rounds || bad.length > 400) break;
+    const mark = new Set(); for (const t of bad) for (let e = 0; e < 3; e++) mark.add(I[3 * t + e]); const ring = new Map([...mark].map(v => [v, []])); for (let t = 0; t < nt; t++) for (let e = 0; e < 3; e++) { const l = ring.get(I[3 * t + e]); if (l) l.push(t); }
+    for (const [v, T] of ring) { const x0 = [P[3 * v], P[3 * v + 1], P[3 * v + 2]], N = [0, 0, 0], nb = new Set(); let was = 0; if (x0[2] < 0.01) continue; for (const t of T) { if (!clear(t)) was++; const [a, b, c] = [0, 1, 2].map(e => [0, 1, 2].map(g => P[3 * I[3 * t + e] + g])), n = cross3([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]); for (let e = 0; e < 3; e++) { N[e] += n[e]; nb.add(I[3 * t + e]); } } if (!was) continue; const n = unit3(N), tr = [], rnd = 1 + it * 0.35; for (const s of [0.15, 0.3, 0.5, 0.8, 1.2, 1.7]) { tr.push([s * rnd, n]); tr.push([-s * rnd * 0.6, n]); for (const d of dirs) tr.push([s * rnd, d]); for (const [ex, ey] of F) for (const d of [ex, ey, ex.map(q => -q), ey.map(q => -q)]) tr.push([s * rnd, d]); } for (const u of nb) if (u !== v) { const d = [0, 1, 2].map(e => P[3 * u + e] - x0[e]); for (const s of [0.3, 0.6, 0.9]) tr.push([s, d]); }
+      let bs = was, bx = x0, bm = 1e9; for (const [s, d] of tr) { const len = Math.abs(s) * hyp(...d); for (let e = 0; e < 3; e++) P[3 * v + e] = x0[e] + d[e] * s; if (P[3 * v + 2] < 0.01) continue; let c = 0; for (const t of T) if (!clear(t) && ++c > bs) break; if (c < bs || c === bs && c < was && len < bm) { bs = c; bm = len; bx = x0.map((q, e) => q + d[e] * s); } } for (let e = 0; e < 3; e++) P[3 * v + e] = bx[e]; }
+  }
+  P.set(best.P); if (globalThis.DBG) console.log('tidy', first, best.n); return best.n;
+}
+// base + relief: relief shrinks wherever it hooks; the base alone is clean, so this always ends clean
+function holdBack(B, V, I, lab, dirs) {
+  const nv = B.length / 3, P = new Float32Array(B.length), { c, L } = links(I, nv), m = new Float32Array(nv), t = new Float32Array(nv); let first = 0, r = null; const nt = I.length / 3;
+  for (let it = 0; it < 34; it++) {
+    for (let i = 0; i < P.length; i++) P[i] = B[i] + V[i]; r = catches(P, I, lab, dirs, true); if (!it) first = r.n; if (!r.n) break;
+    m.fill(0); let live = 0; const mark = q => { for (let e = 0; e < 3; e++) { const v = I[3 * q + e]; if (V[3 * v] || V[3 * v + 1] || V[3 * v + 2]) { m[v] = 1; live++; } } }; for (let q = 0; q < nt; q++) if (r.out[q]) mark(q); for (const q of r.who) mark(q); if (globalThis.DBG) console.log(it, r.n, live); if (!live) break;
+    for (let s = 0; s < Math.min(16, 4 + (it >> 1)); s++) { t.set(m); for (let i = 0; i < nv; i++) if (m[i] < 1) { let v = 0; for (let e = c[i]; e < c[i + 1]; e++) { const q = m[L[e]]; if (q > v) v = q; } if (v * 0.8 > t[i]) t[i] = v * 0.8; } m.set(t); }
+    const f = it < 31 ? r.n < 300 && r.n < first / 4 ? 0.65 : Math.min(0.6, 0.22 + 0.03 * it) : 1; for (let i = 0; i < nv; i++) if (m[i] > 0.05) { const s = 1 - f * m[i]; V[3 * i] *= s; V[3 * i + 1] *= s; V[3 * i + 2] *= s; }
+  }
+  return { P, n: r.n, first: first / nt * 100, left: r.n / nt * 100, bad: r.out };
+}
+// true distances from a lattice of signed values
+function distances(V, n, h) {
+  const [nx, ny, nz] = n, sx = nx, sz = nx * ny, N = V.length, D = new Float32Array(N).fill(1e6);
+  for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1, q = k * sz + j * sx + 1; i < nx - 1; i++, q++) { const v = V[q], s = v < 0; if ((V[q + 1] < 0) !== s || (V[q - 1] < 0) !== s || (V[q + sx] < 0) !== s || (V[q - sx] < 0) !== s || (V[q + sz] < 0) !== s || (V[q - sz] < 0) !== s) { const g = hyp(V[q + 1] - V[q - 1], V[q + sx] - V[q - sx], V[q + sz] - V[q - sz]) / (2 * h); D[q] = Math.min(h * 1.2, Math.abs(v) / Math.max(g, 0.05)); } }
+  const go = (a, b, c) => { for (let k = c > 0 ? 0 : nz - 1; k >= 0 && k < nz; k += c) for (let j = b > 0 ? 0 : ny - 1; j >= 0 && j < ny; j += b) for (let i = a > 0 ? 0 : nx - 1; i >= 0 && i < nx; i += a) {
+    const q = k * sz + j * sx + i, d0 = D[q]; let x = Math.min(i ? D[q - 1] : 1e6, i < nx - 1 ? D[q + 1] : 1e6), y = Math.min(j ? D[q - sx] : 1e6, j < ny - 1 ? D[q + sx] : 1e6), z = Math.min(k ? D[q - sz] : 1e6, k < nz - 1 ? D[q + sz] : 1e6), w; if (x > y) { w = x; x = y; y = w; } if (y > z) { w = y; y = z; z = w; } if (x > y) { w = x; x = y; y = w; } if (x + h * 0.05 >= d0) continue;
+    let d = x + h; if (d > y) { d = (x + y + Math.sqrt(Math.max(0, 2 * h * h - (x - y) ** 2))) / 2; if (d > z) { const s = x + y + z; d = (s + Math.sqrt(Math.max(0, s * s - 3 * (x * x + y * y + z * z - h * h)))) / 3; } } if (d < d0) D[q] = d; } };
+  for (const c of [1, -1]) for (const b of [1, -1]) for (const a of [1, -1]) go(a, b, c); for (let q = 0; q < N; q++) if (V[q] < 0) D[q] = -D[q]; return D;
+}
+// a field sampled on a lattice, closely near its skin and roughly elsewhere
+function onLattice(f, o, n, h) {
+  const [nx, ny, nz] = n, sz = nx * ny, V = new Float32Array(sz * nz);
+{ const B = 4, cx = Math.ceil(nx / B) + 1, cy = Math.ceil(ny / B) + 1, cz = Math.ceil(nz / B) + 1, C = new Float32Array(cx * cy * cz), band = B * h * 1.3 + 0.5; for (let k = 0, q = 0; k < cz; k++) for (let j = 0; j < cy; j++) for (let i = 0; i < cx; i++) C[q++] = f(o[0] + i * B * h, o[1] + j * B * h, o[2] + k * B * h);
+    for (let k = 0; k < cz - 1; k++) for (let j = 0; j < cy - 1; j++) for (let i = 0; i < cx - 1; i++) { const q = (k * cy + j) * cx + i; let near = false, s = 0; for (let c = 0; c < 8; c++) { const v = C[q + (c & 1) + (c >> 1 & 1) * cx + (c >> 2) * cx * cy]; s += v / 8; if (Math.abs(v) < band) near = true; } for (let a = k * B; a < Math.min(nz, k * B + B); a++) for (let b = j * B; b < Math.min(ny, j * B + B); b++) for (let c = i * B; c < Math.min(nx, i * B + B); c++) V[a * sz + b * nx + c] = near ? f(o[0] + c * h, o[1] + b * h, o[2] + a * h) : s; } }
+  return V;
+}
+// along pull d, how much room the tightest place on the way out leaves; the way opens a little as it goes (draft)
+function wayOut(D, n, h, d, sd, firm) { // firm (0..1 per cell): opens faster, for walls inside pockets
+  const [nx, ny, nz] = n, sz = nx * ny, N = D.length, span = hyp(nx, ny, nz), floor = -5 * h; let g = Float32Array.from(D), t = new Float32Array(N); for (let q = 0; q < N; q++) if (g[q] < floor) g[q] = floor;
+  for (let s = 1; s < span; s *= 2) {
+    const dx = d[0] * s, dy = d[1] * s, dz = d[2] * s, ix = Math.floor(dx), iy = Math.floor(dy), iz = Math.floor(dz), a = dx - ix, b = dy - iy, c = dz - iz, dn = s * h * sd, df = (s > 1 ? 0.08 * s * h : 0) + (s > 2 ? 0.12 * h : 0), W = []; for (let e = 0; e < 8; e++) { const w = (e & 1 ? a : 1 - a) * (e & 2 ? b : 1 - b) * (e & 4 ? c : 1 - c); if (w > 1e-6) W.push([w, (iz + (e >> 2)) * sz + (iy + (e >> 1 & 1)) * nx + ix + (e & 1)]); }
+    const x0 = Math.max(0, -ix), x1 = Math.min(nx, nx - ix - 1), y0 = Math.max(0, -iy), y1 = Math.min(ny, ny - iy - 1), z0 = Math.max(0, -iz), z1 = Math.min(nz, nz - iz - (c > 1e-6 ? 1 : 0)), f8 = W.length > 4; while (W.length < 8) W.push([0, 0]); const [[w0, o0], [w1, o1], [w2, o2], [w3, o3], [w4, o4], [w5, o5], [w6, o6], [w7, o7]] = W; t.set(g);
+    for (let k = z0; k < z1; k++) for (let j = y0; j < y1; j++) for (let q = k * sz + j * nx + x0, e = q + x1 - x0; q < e; q++) { const was = g[q]; if (was <= floor) continue; let v = w0 * g[q + o0] + w1 * g[q + o1] + w2 * g[q + o2] + w3 * g[q + o3] - dn; if (f8) v += w4 * g[q + o4] + w5 * g[q + o5] + w6 * g[q + o6] + w7 * g[q + o7]; if (firm) v -= df * firm[q]; if (v < was) t[q] = v < floor ? floor : v; }
+    const w = g; g = t; t = w; }
+  return g;
+}
+// the fewest pulls that leave little clay to add: measured as clay, on a coarse lattice of the body
+function softPlan(p) {
+  const F = freeField(p), fx = p.moldMode === 'fixed', deg = Math.PI / 180, even = (n, a0) => Array.from({ length: n }, (_, i) => { const a = a0 + (i + 0.5) / n * TAU; return [Math.cos(a), Math.sin(a), 0]; }), h = clamp(Math.max(p.height, p.width) / 52, 3, 9), o = [0, 1, 2].map(i => F.box.mn[i] - 2.5 * h), n = [0, 1, 2].map(i => Math.ceil((F.box.mx[i] - o[i]) / h) + 3), N = n[0] * n[1] * n[2], D = distances(onLattice(F.f0, o, n, h), n, h), sd = Math.sin(clamp(p.draft, 0.5, 6) * deg), z0 = Math.ceil((1 - o[2]) / h) * n[0] * n[1];
+  let body = 0; const at = [], far = []; for (let q = z0; q < N; q++) if (D[q] < 0) body++; else if (D[q] < 1e5) { at.push(q); far.push(0.6 + Math.min(4, D[q] / 7)); } // clay in the open shows more than clay in a corner
+  const see = d => { const g = wayOut(D, n, h, d, sd), m = new Uint8Array(at.length); for (let i = 0; i < m.length; i++) if (g[at[i]] >= -0.35 * h) m[i] = 1; return m; };
+  if (fx) { const k = clamp(Math.round(p.moldParts), 2, 8), dirs = even(k, p.seamRotation * deg), ms = dirs.map(see); let c = 0; for (let i = 0; i < at.length; i++) if (!ms.some(m => m[i])) c += far[i]; return { dirs, table: [{ N: k, phi0: 0, lock: c / (body || 1) * 100 }] }; }
+  const K = 36, C = []; for (let i = 0; i < K; i++) C.push([Math.cos(i / K * TAU), Math.sin(i / K * TAU), 0]); for (const e of [30, 55]) for (let i = 0; i < 12; i++) C.push([Math.cos(i / 12 * TAU) * Math.cos(e * deg), Math.sin(i / 12 * TAU) * Math.cos(e * deg), Math.sin(e * deg)]); C.push([0, 0, 1]);
+  const M = C.map(see), mx = clamp(Math.round(p.moldMax), 2, 8), left = S => { let c = 0; for (let i = 0; i < at.length; i++) { let ok = 0; for (const s of S) if (M[s][i]) { ok = 1; break; } if (!ok) c += far[i]; } return c / (body || 1) * 100; };
+  // the pocket nothing sees is only looked at once
+  let S = null, b = 1e9; for (let i = 0; i < K / 2; i++) { const v = left([i, i + K / 2]); if (v < b - 1e-6) { b = v; S = [i, i + K / 2]; } } const T = [{ N: 2, phi0: 0, lock: b, S }], dot = (i, j) => C[i][0] * C[j][0] + C[i][1] * C[j][1] + C[i][2] * C[j][2];
+  const grounded = S => { const a = S.filter(i => C[i][2] === 0).map(i => i / K * TAU).sort((x, y) => x - y); return a.length > 1 && a.every((v, i) => (i + 1 < a.length ? a[i + 1] : a[0] + TAU) - v < 185 * deg); };
+  for (let k = 3; k <= mx && T[T.length - 1].lock > 0.15; k++) { // add the best pull, then let every pull look for a better place
+    let best = 1e9, bi = -1; const P = T[T.length - 1].S; for (let i = 0; i < C.length; i++) { if (P.some(j => dot(i, j) > 0.6)) continue; const v = left([...P, i]); if (v < best) { best = v; bi = i; } } if (bi < 0) break; let Q = [...P, bi];
+    for (let r = 0; r < 2; r++) for (let e = 0; e < Q.length; e++) { let v0 = best, w = Q[e]; for (let i = 0; i < C.length; i += i < K && k > 3 ? 2 : 1) { if (Q.some((j, x) => x !== e && dot(i, j) > 0.6)) continue; const R = Q.slice(); R[e] = i; if (!grounded(R)) continue; const v = left(R); if (v < v0 - 1e-6) { v0 = v; w = i; } } Q[e] = w; best = v0; }
+    T.push({ N: k, phi0: 0, lock: best, S: Q });
+  }
+  let pick = T[T.length - 1]; for (const q of T) if (q.lock < 0.3 || q.lock <= pick.lock + 0.4) { pick = q; break; } // softening comes before more parts
+  const dirs = pick.S.map(i => C[i]).sort((a, b) => (a[2] > 0.9) - (b[2] > 0.9) || Math.atan2(a[1], a[0]) - Math.atan2(b[1], b[0])); return { dirs, table: T.map(({ N, phi0, lock }) => ({ N, phi0, lock })) };
+}
+// inside pockets, notches and ragged crests fill up to their surroundings: only ever adds clay
+function melt(D, w, n, r, times) {
+  const N = D.length, B = new Float32Array(N), T = new Float32Array(N), st = [1, n[0], n[0] * n[1]], k = 1 / (2 * r + 1);
+  for (let it = 0; it < times; it++) { B.set(D); for (let a = 0; a < 3; a++) { const s = st[a], m = n[a]; T.set(B); for (let q = 0; q < N; q++) { const i = Math.floor(q / s) % m; if (i) continue; let v = 0; for (let e = 0; e < 2 * r + 1 && e < m; e++) v += T[q + e * s]; for (let e = r; e < m - r; e++) { B[q + e * s] = v * k; if (e + r + 1 < m) v += T[q + (e + r + 1) * s] - T[q + (e - r) * s]; } } } for (let q = 0; q < N; q++) if (w[q] > 0 && B[q] < D[q]) D[q] += (B[q] - D[q]) * w[q]; }
+}
+// the lattice leaves a faint ripple on added walls: even it out, only there
+function calm(g, D0, n, h) { const [nx, ny, nz] = n, sz = nx * ny, N = g.length, w = new Uint8Array(N); for (let q = sz + nx + 1; q < N - sz - nx - 1; q++) if (g[q] < D0[q] - 0.25 * h && g[q] > -3 * h && g[q] < 3 * h) w[q] = 1; const t = g.slice(); for (let it = 0; it < 2; it++) { t.set(g); for (let q = 0; q < N; q++) if (w[q]) g[q] = t[q] * 0.4 + 0.1 * (t[q - 1] + t[q + 1] + t[q - nx] + t[q + nx] + t[q - sz] + t[q + sz]); } }
+// the smallest body around f that a mold with these pulls lets go: a point stays plaster only if one part can carry it straight out through a slightly opening cone
+const PLUG = [4, 7, 12, 19, 28, 40], LVL = new Map(); // spots where a pocket still catches swell softly, a little more each time
+const hashOf = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h.toString(36); };
+const spotsOf = k => LVL.get(k) || SPOTS[hashOf(k)] || []; // the starting forms bring their softened places along
+let RFC = { k: '', v: null };
+const lvKey = p => bodyKey(p) + [p.moldMode, p.moldParts, p.moldMax, p.seamRotation, p.draft].join();
+function relField(p) {
+  const spots = spotsOf(lvKey(p)), raw = freeField(p), dirs = pullsOf(p).dirs, dr = clamp(p.draft, 0.5, 6), key = raw.key + 'R' + JSON.stringify(dirs) + dr + 'S' + spots.length + (spots.length ? spots[spots.length - 1].map(v => v.toFixed(2)) : ''); if (RFC.k === key) return RFC.v;
+  const box = raw.box, h = clamp(Math.max(p.height, p.width) / 110, 1.6, 5.2), o = [0, 1, 2].map(i => box.mn[i] - 4 * h - (i === 2 ? 6 : 0)), n = [0, 1, 2].map(i => Math.ceil((box.mx[i] - o[i]) / h) + 6), [nx, ny, nz] = n, sz = nx * ny, N = sz * nz, f = raw.f0, V = onLattice(f, o, n, h);
+  const sd = Math.sin(dr * Math.PI / 180), G = new Float32Array(N), D0 = distances(V, n, h), Gs = []; let D = D0, pocket = null;
+  if (spots.length) { const sw = new Float32Array(N); for (const [x, y, z, a] of spots) { const R = 3.2 * a + 9, lo = [x, y, z].map((v, e) => clamp(Math.floor((v - R - o[e]) / h), 0, n[e] - 1)), hi = [x, y, z].map((v, e) => clamp(Math.ceil((v + R - o[e]) / h), 0, n[e] - 1)); for (let c = lo[2]; c <= hi[2]; c++) for (let b = lo[1]; b <= hi[1]; b++) for (let e = lo[0]; e <= hi[0]; e++) { const u = hyp(o[0] + e * h - x, o[1] + b * h - y, o[2] + c * h - z) / R; if (u < 1) { const q = c * sz + b * nx + e, v = a * (1 - u * u) ** 2; if (v > sw[q]) sw[q] = v; } } } D = D0.slice(); for (let q = 0; q < N; q++) D[q] -= sw[q]; }
+  const r3 = clamp(Math.max(p.height, p.width) * 0.04, 6, 18); let last = false; for (let pass = 0; ; pass++) { // again and again: the lattice blurs an answer a little, and softened clay wants looking at anew
+    G.fill(-1e9); Gs.length = 0; for (const d of dirs) { const g = wayOut(D, n, h, d, sd, pass ? pocket : null); Gs.push(g); for (let q = 0; q < N; q++) if (g[q] > G[q]) G[q] = g[q]; }
+    if (last) break; if (!pass) { // soften: the added clay flows into its neighbours with a rounded hollow instead of thin webs
+      D = distances(G, n, h); const m = new Float32Array(N).fill(1); let any = 0; for (let q = 0; q < N; q++) if (D0[q] > 0.8 * h && D[q] < 0) { m[q] = -1; any++; }
+      if (any) { const r = clamp(Math.max(p.height, p.width) * 0.04, 6, 18), Q = distances(m, n, h); pocket = new Float32Array(N); const E = new Float32Array(N); for (let q = 0; q < N; q++) E[q] = r - D[q]; const X = distances(E, n, h); for (let q = 0; q < N; q++) { const w = sstep(3.2 * r, 1.4 * r, Q[q]); if (w > 0) { const c = r - X[q]; if (c < D[q]) D[q] += (c - D[q]) * w; } pocket[q] = w; } melt(D, pocket, n, Math.max(1, Math.round(r / 2.5 / h)), 6); } else last = true;
+    } else { D = distances(G, n, h); melt(D, pocket, n, Math.max(1, Math.round(r3 / 2.5 / h)), 5); last = pass > 1; }
+  }
+  // where nothing was filled the drawn body stays as it is; elsewhere every pull keeps its own smooth wall, and the walls meet in a clean line
+  let add = 0; const on = new Uint8Array(N), Vs = Gs.map(g => { calm(g, D0, n, h); for (let q = 0; q < N; q++) { const e = g[q] - D0[q]; g[q] = e < -0.02 * h ? g[q] + (V[q] - D0[q]) * sstep(3.5 * h, 1.2 * h, Math.abs(D0[q])) : V[q]; } return g; });
+  for (let k = 3; k < nz - 3; k++) for (let j = 3; j < ny - 3; j++) for (let i = 3, q = k * sz + j * nx + 3; i < nx - 3; i++, q++) if (G[q] < D0[q] - 0.02 * h && G[q] < 3 * h && D0[q] > -3 * h) { if (V[q] > 0 && G[q] < 0 && k * h + o[2] > 0) add++; for (let c = -2; c <= 1; c++) for (let b = -2; b <= 1; b++) for (let a = -2; a <= 1; a++) on[q + c * sz + b * nx + a] = 1; }
+  const who = new Uint8Array(N); for (let q = 0; q < N; q++) if (on[q]) { const lim = Math.min(G[q], 5 * h) - 4 * h; let m = 0; for (let e = 0; e < Vs.length; e++) if (Vs[e][q] >= lim) m |= 1 << e; who[q] = m || 255; }
+  const S0 = splineOf(V, o, n, h, f), Ss = Vs.map(v => splineOf(v, o, n, h, f)), S = (x, y, z) => { const i = Math.floor((x - o[0]) / h), j = Math.floor((y - o[1]) / h), k = Math.floor((z - o[2]) / h); if (i < 0 || j < 0 || k < 0 || i >= nx || j >= ny || k >= nz || !on[k * sz + j * nx + i]) return S0(x, y, z); const w = who[k * sz + j * nx + i]; let m = -1e9; for (let e = 0; e < Ss.length; e++) if (w >> e & 1) { const v = Ss[e](x, y, z); if (v > m) m = v; } return m; };
+  // which walls stand at a point, for setting mesh corners exactly on the line where two of them meet
+  const walls = (x, y, z, out) => { const i = Math.floor((x - o[0]) / h), j = Math.floor((y - o[1]) / h), k = Math.floor((z - o[2]) / h); if (z < 7 || i < 0 || j < 0 || k < 0 || i >= nx || j >= ny || k >= nz || !on[k * sz + j * nx + i]) return false; for (let e = 0; e < Ss.length; e++) out[e] = Ss[e](x, y, z); return true; };
+  const fine = (x, y, z) => smax(S(x, y, z), -z, 5.5), v = { ...raw, f: fine, fine, mid: S, key, walls, area: 0, filled: add * h ** 3, dirs }; RFC = { k: key, v }; return v;
+}
+// corners of a mesh nearest to a ridge between two walls move onto it, so no facet cuts the ridge off
+function setRidges(P, I, F, k0) {
+  const nd = F.dirs.length, nv = P.length / 3, W = new Int8Array(nv).fill(-1), v0 = new Float64Array(nd), done = new Uint8Array(nv); for (let i = 0; i < nv; i++) if (F.walls(P[3 * i], P[3 * i + 1], P[3 * i + 2], v0)) { let b = 0, s = -1e9; for (let e = 0; e < nd; e++) if (v0[e] > v0[b]) b = e; for (let e = 0; e < nd; e++) if (e !== b && v0[e] > s) s = v0[e]; W[i] = v0[b] - s < 1e-4 ? -1 : b; }
+  const A = new Float64Array(nd), B = [0, 1, 2].map(() => new Float64Array(nd)), hit = []; const E = [];
+  for (let t = 0; t < I.length; t += 3) for (let e = 0; e < 3; e++) { const a = I[t + e], b = I[t + (e + 1) % 3]; if (a < b && W[a] >= 0 && W[b] >= 0 && W[a] !== W[b]) E.push([a, b]); }
+  for (const [a, b] of E) { if (done[a] || done[b]) continue; const q = W[a], r = W[b], L = hyp(P[3 * a] - P[3 * b], P[3 * a + 1] - P[3 * b + 1], P[3 * a + 2] - P[3 * b + 2]); const X = [0, 1, 2].map(e => (P[3 * a + e] + P[3 * b + e]) / 2), X0 = X.slice(); let ok = true;
+    for (let it = 0; it < 6 && ok; it++) { if (!F.walls(...X, A)) { ok = false; break; } for (let e = 0; e < 3; e++) { const Y = X.slice(); Y[e] += 0.05; if (!F.walls(...Y, B[e])) ok = false; } if (!ok) break; const g = B.map(v => (v[q] - A[q]) / 0.05), h = B.map(v => (v[r] - A[r]) / 0.05), gg = g[0] ** 2 + g[1] ** 2 + g[2] ** 2, hh = h[0] ** 2 + h[1] ** 2 + h[2] ** 2, gh = g[0] * h[0] + g[1] * h[1] + g[2] * h[2], D = gg * hh - gh * gh; if (D < 1e-3 * gg * hh) { ok = 'thin'; break; } const l = (A[q] * hh - A[r] * gh) / D, m = (A[r] * gg - A[q] * gh) / D; for (let e = 0; e < 3; e++) X[e] -= l * g[e] + m * h[e]; }
+    if (ok !== true || hyp(X[0] - X0[0], X[1] - X0[1], X[2] - X0[2]) > 2.5 * L) { // a thin fin: climb to its crest instead
+      ok = F.walls(...X0, A); for (let e = 0; e < 3; e++) { const Y = X0.slice(); Y[e] += 0.05; if (!F.walls(...Y, B[e])) ok = false; } if (ok) { const u = unit3(B.map(v => (v[q] - A[q]) / 0.05)), w = unit3(B.map(v => (v[r] - A[r]) / 0.05)), c = [0, 1, 2].map(e => u[e] + w[e]); if (hyp(...c) < 0.02) ok = false; else { const d = unit3(c); let s = 0; ok = false; for (; s < 6; s += 0.15) { for (let e = 0; e < 3; e++) X[e] = X0[e] + d[e] * s; if (!F.walls(...X, A)) break; if (Math.max(...A) >= 0) { ok = true; break; } } } } }
+    if (!ok) continue; const da = hyp(X[0] - P[3 * a], X[1] - P[3 * a + 1], X[2] - P[3 * a + 2]), db = hyp(X[0] - P[3 * b], X[1] - P[3 * b + 1], X[2] - P[3 * b + 2]), v = da < db ? a : b; done[v] = 1; for (let e = 0; e < 3; e++) P[3 * v + e] = X[e]; }
+}
+function splineOf(V, o, n, h, far) {
+  const nx = n[0], nxy = n[0] * n[1], ih = 1 / h; return (x, y, z) => {
+    const X = (x - o[0]) * ih, Y = (y - o[1]) * ih, Z = (z - o[2]) * ih, i = Math.floor(X), j = Math.floor(Y), k = Math.floor(Z); if (i < 1 || j < 1 || k < 1 || i > n[0] - 3 || j > n[1] - 3 || k > n[2] - 3) return far(x, y, z);
+    const a = X - i, b = Y - j, c = Z - k, a1 = 1 - a, b1 = 1 - b, c1 = 1 - c, u0 = a1 * a1 * a1 / 6, u3 = a * a * a / 6, u1 = 2 / 3 - a * a + a * a * a / 2, u2 = 1 - u0 - u1 - u3, v0 = b1 * b1 * b1 / 6, v3 = b * b * b / 6, v1 = 2 / 3 - b * b + b * b * b / 2, v2 = 1 - v0 - v1 - v3, w0 = c1 * c1 * c1 / 6, w3 = c * c * c / 6, w1 = 2 / 3 - c * c + c * c * c / 2, w2 = 1 - w0 - w1 - w3; let s = 0;
+    for (let e = 0; e < 4; e++) { const we = e === 0 ? w0 : e === 1 ? w1 : e === 2 ? w2 : w3; for (let d = 0; d < 4; d++) { const q = (k - 1 + e) * nxy + (j - 1 + d) * nx + i - 1; s += we * (d === 0 ? v0 : d === 1 ? v1 : d === 2 ? v2 : v3) * (u0 * V[q] + u1 * V[q + 1] + u2 * V[q + 2] + u3 * V[q + 3]); } } return s; };
+}
+
+// labels of the planned form handed to a finer mesh of the same body
+function handDown(g, P, I) { const c = 4, B = new Map(), K = (x, y, z) => ((x + 512) * 1024 + y + 512) * 1024 + z + 512, G = g.B, J = g.I; for (let t = 0; t < J.length; t += 3) { const q = [0, 1, 2].map(e => (G[3 * J[t] + e] + G[3 * J[t + 1] + e] + G[3 * J[t + 2] + e]) / 3), k = K(...q.map(v => Math.floor(v / c))); let l = B.get(k); if (!l) B.set(k, l = []); l.push(q[0], q[1], q[2], g.lab[t / 3]); }
+  const out = new Int8Array(I.length / 3).fill(-1); for (let t = 0; t < I.length; t += 3) { const x = (P[3 * I[t]] + P[3 * I[t + 1]] + P[3 * I[t + 2]]) / 3, y = (P[3 * I[t] + 1] + P[3 * I[t + 1] + 1] + P[3 * I[t + 2] + 1]) / 3, z = (P[3 * I[t] + 2] + P[3 * I[t + 1] + 2] + P[3 * I[t + 2] + 2]) / 3, X = Math.floor(x / c), Y = Math.floor(y / c), Z = Math.floor(z / c); let b = 1e9; for (let i = X - 1; i <= X + 1; i++) for (let j = Y - 1; j <= Y + 1; j++) for (let k = Z - 1; k <= Z + 1; k++) { const l = B.get(K(i, j, k)); if (l) for (let e = 0; e < l.length; e += 4) { const d = (l[e] - x) ** 2 + (l[e + 1] - y) ** 2 + (l[e + 2] - z) ** 2; if (d < b) { b = d; out[t / 3] = l[e + 3]; } } } } return out; }
+function relReport(f, P, I, lab, dirs, bad) { const T = RZ.triInfo({ positions: P, indices: I }), sd = Math.sin(f.p.draft * Math.PI / 180); let lock = 0, low = 0; const cls = new Uint8Array(T.nt); for (let t = 0; t < T.nt; t++) { const d = dirs[lab[t]]; if (bad[t]) { cls[t] = 200; lock += T.A[t]; } else { const q = T.N[3 * t] * d[0] + T.N[3 * t + 1] * d[1] + T.N[3 * t + 2] * d[2] < sd; cls[t] = lab[t] + (q ? 100 : 0); if (q) low += T.A[t]; } } return { cls, lockPct: 100 * lock / T.area, lowPct: 100 * low / T.area }; }
+function settleRel(f, guide) {
+  const k = lvKey(f.p), t0 = Date.now(); let best = null, spots = spotsOf(k);
+  for (let lv = 0; lv <= PLUG.length; lv++) {
+    f.B = f.P0.map(v => v * f.k); const r = fillOut(f.B, f.I, f.F.dirs, guide ? 10 : 7); if (!best || r.left < best.r.left) best = { f, r, spots }; if (r.bad.length <= f.I.length / 3 * (lv < 2 ? 0 : lv < 3 ? 1e-5 : 2e-5) || lv === PLUG.length || Date.now() - t0 > 40000 && r.bad.length <= f.I.length / 3 * 4e-5) break;
+    if (globalThis.DBG) console.log('swell', lv, JSON.stringify(globalThis.CT), r.trail.join()); const add = [], g = PLUG[lv]; for (const t of r.bad) { const v = [0, 1, 2].map(e => 3 * f.I[3 * t + e]), n = [0, 1, 2].map(e => f.N[v[0] + e]), c = [0, 1, 2].map(e => (f.P0[v[0] + e] + f.P0[v[1] + e] + f.P0[v[2] + e]) / 3); if (c[2] > 2 && !add.some(q => hyp(q[0] - c[0], q[1] - c[1], q[2] - c[2]) < g * 1.2)) add.push([...c, g]); if (add.length > 80) break; }
+    if (!add.length) break; spots = spots.concat(add); LVL.set(k, spots); f = freeForm(f.p, f.asked);
+  }
+  if (LVL.size > 40) LVL.clear(); LVL.set(k, best.spots); settleOnce(best.f, best.r, guide); best.f.rel.level = best.spots.length; return best.f;
+}
+// a patch of one part in the middle of another would need plaster reaching through: it joins its surroundings wherever they can carry it too
+function whole(lab, masks, adj, P, I) {
+  const nt = lab.length, A = new Float32Array(nt); for (let t = 0; t < nt; t++) { const a = 3 * I[3 * t], b = 3 * I[3 * t + 1], c = 3 * I[3 * t + 2], x = cross3([P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]], [P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]]); A[t] = hyp(x[0], x[1], x[2]) / 2; }
+  for (let pass = 0; pass < 6; pass++) {
+    const seen = new Uint8Array(nt), L = [], big = new Map(); for (let t0 = 0; t0 < nt; t0++) if (!seen[t0]) { const l = lab[t0], q = [t0], edge = new Map(); let a = 0; seen[t0] = 1; for (let i = 0; i < q.length; i++) { const t = q[i]; a += A[t]; for (let e = 0; e < 3; e++) { const o = adj[3 * t + e]; if (o < 0) continue; if (lab[o] !== l) edge.set(lab[o], (edge.get(lab[o]) || 0) + 1); else if (!seen[o]) { seen[o] = 1; q.push(o); } } } L.push({ l, q, a, edge }); if (!(big.get(l) > a)) big.set(l, a); }
+    let ch = 0; for (const c of L.sort((x, y) => x.a - y.a)) { if (c.a >= big.get(c.l)) continue; let bu = -1, bn = 0; for (const [u, n] of c.edge) { if (n <= bn) continue; let miss = 0; for (const t of c.q) if (!masks[u][t]) miss += A[t]; if (miss <= c.a * 0.25) { bu = u; bn = n; } } if (bu < 0) continue; for (const t of c.q) if (masks[bu][t] && lab[t] === c.l) { lab[t] = bu; ch++; } }
+    if (!ch) break;
+  }
+}
+function settleOnce(f, r, guide) {
+  const p = f.p, { I, N, P0, k } = f, dirs = f.F.dirs, nt = I.length / 3; f.plan = pullsOf(p);
+  const masks = r.masks; let C;
+  if (guide) { const g = handDown(guide, f.B, I); for (let t = 0; t < nt; t++) if (g[t] < 0 || !masks[g[t]][t]) { let b = 0, bv = -9; for (let q = 0; q < dirs.length; q++) if (masks[q][t]) { const v = N[3 * I[3 * t]] * dirs[q][0] + N[3 * I[3 * t] + 1] * dirs[q][1] + N[3 * I[3 * t] + 2] * dirs[q][2]; if (v > bv) { bv = v; b = q; } } g[t] = b; } f.lab = g; C = { lines: [] }; }
+  else { C = classifyFree({ positions: f.B, indices: I }, dirs, { draft: 0, cell: 1, minSpot: 9, masks }); f.lab = Int8Array.from(C.cls, v => v >= 200 ? 0 : v % 100); for (let t = 0; t < nt; t++) if (!masks[f.lab[t]][t]) for (let q = 0; q < dirs.length; q++) if (masks[q][t]) { f.lab[t] = q; break; } }
+  if (C.adj) whole(f.lab, masks, C.adj, f.B, I); const Sh = shares(f, f.lab); for (let t = 0; t < nt; t++) { const a = 3 * I[3 * t], b = 3 * I[3 * t + 1], c = 3 * I[3 * t + 2], B = f.B, e = 0.5 / 3, q = Sh.part((B[a] + B[b] + B[c]) / 3 + e * (N[a] + N[b] + N[c]), (B[a + 1] + B[b + 1] + B[c + 1]) / 3 + e * (N[a + 1] + N[b + 1] + N[c + 1]), (B[a + 2] + B[b + 2] + B[c + 2]) / 3 + e * (N[a + 2] + N[b + 2] + N[c + 2])); if (globalThis.DBG && !masks[q][t]) globalThis.DBG++; if (masks[q][t]) f.lab[t] = q; }
+  if (C.adj) { C.lines = []; for (let t = 0; t < nt; t++) for (let e = 0; e < 3; e++) { const o = C.adj[3 * t + e]; if (o > t && f.lab[o] !== f.lab[t]) C.lines.push([I[3 * t + e], I[3 * t + (e + 1) % 3]]); } }
+  f.lab0 = f.lab; if (f.D) f.eased = easeFree(f, dirs, Math.max(1, Math.min(p.t1 === 'none' ? 99 : p.t1gap, p.t2 === 'none' ? 99 : p.t2gap) * 0.12));
+  finishFree(f, dirs); const V = f.mesh.positions.map((v, i) => v - f.B[i]), H = holdBack(f.B, V, I, f.lab, dirs), P = H.P; if (H.n) { fillOut(P, I, dirs, 6, f.lab); H.bad = catches(P, I, f.lab, dirs).out; } f.mesh.positions = P; let zt = 0; for (let i = 2; i < P.length; i += 3) if (P[i] > zt) zt = P[i]; f.H = zt; f.pole = [0, 0, zt];
+  const R = relReport(f, P, I, f.lab, dirs, H.bad), state = new Uint8Array(P.length / 3); for (let t = 0; t < nt; t++) { const s = R.cls[t] >= 200 ? 2 : R.cls[t] >= 100 ? 1 : 0; if (s) for (let e = 0; e < 3; e++) { const v = I[3 * t + e]; if (state[v] < s) state[v] = s; } }
+  const n = dirs.length, raw = (f.plan.table.find(q => q.N === n) || { lock: 0 }).lock; f.dirs = dirs;
+  f.rel = { table: f.plan.table, seams: { N: n, phi0: 0, psi: dirs.map(d => Math.atan2(d[1], d[0])), sig: [dirs.map((_, i) => i / n * TAU)] }, state, lockPct: R.lockPct, lowPct: R.lowPct, before: Math.max(raw, H.first, f.eased ? f.eased.first : 0), eased: true, added: 0, filled: f.F.filled, parts: n, cls: R.cls, dirs, lines: C.lines.map(([a, b]) => [[P[3 * a], P[3 * a + 1], P[3 * a + 2]], [P[3 * b], P[3 * b + 1], P[3 * b + 2]]]), hasTop: false, hasBot: false, caps: dirs.filter(d => d[2] > 0.9).length, branch: true, shares: Sh, trail: r.trail, body: r.first.toFixed(2) + '>' + r.left.toFixed(3) };
+  return f;
+}
+
+// turned forms: the same promise on the rings. Hollows between the parting lines are filled by the ring, then relief is held back
+function turnedLabels(f, an) { // which part every facet of formMesh belongs to
+  const { NC, NR, phi0 } = f, { sig, psi, N: n } = an.seams, capQ = an.hasTop ? n : -1, botQ = an.hasBot ? n + (an.hasTop ? 1 : 0) : -1, L = [], part = (j, a) => { const s = sig[Math.min(j, NR - 1)], x = mod(a - s[0], TAU) + s[0]; let q = n - 1; for (let e = 1; e < n; e++) if (x < s[e]) { q = e - 1; break; } return q; };
+  const at = i => phi0[i] + TAU / NC / 2; for (let i = 0; i < NC; i++) { const q = botQ >= 0 ? botQ : part(0, at(i)); L.push(q, q, q, q, q); }
+  for (let j = 0; j < NR - 1; j++) for (let i = 0; i < NC; i++) { const q = capQ >= 0 && j >= an.jTop ? capQ : botQ >= 0 && j < an.jBot ? botQ : part(j, at(j * NC + i)); L.push(q, q); } for (let i = 0; i < NC; i++) L.push(capQ >= 0 ? capQ : part(NR - 1, at((NR - 1) * NC + i)));
+  const dirs = psi.map(a => [Math.cos(a), Math.sin(a), 0]); if (an.hasTop) dirs.push([0, 0, 1]); if (an.hasBot) dirs.push([0, 0, -1]); return { lab: Int8Array.from(L), dirs };
+}
+const onlyBase = f => ({ ...f, rho: f.rho0, phi: f.phi0, zo: f.zo0, rel: null, pole: f.pole0 || f.pole });
+function releaseTurned(f, probe) {
+  const ax = !!axisOf(f.p, f.p.height), rho0 = f.rho0.slice(), rho1 = f.rho.slice(); let best = null; f.rel = null;
+  for (const cap of [null, 'no', 'yes']) {
+    f.rho0.set(rho0); f.rho.set(rho1); f._cap = cap; const an = analyze(f); f._cap = null; if (cap === 'yes' && !an.hasTop && !an.hasBot) continue; let added = 0;
+    if (!ax) { const g = { NC: f.NC, NR: f.NR, phi: f.phi0, rho: f.rho0 }; added = FF.adaptForm(g, an.seams); for (let i = 0; i < rho0.length; i++) f.rho[i] = rho1[i] * f.rho0[i] / Math.max(1e-6, rho0[i]); }
+    const T = turnedLabels(f, an), m = formMesh(onlyBase(f)), r = catches(m.positions, m.indices, T.lab, T.dirs); if (!best || r.n < best.n) best = { an, T, B: m.positions, I: m.indices, n: r.n, added, rho0: f.rho0.slice(), rho: f.rho.slice() }; if (r.n < m.indices.length / 3 * 2e-5) break;
+  }
+  f.rho0.set(best.rho0); f.rho.set(best.rho); if (probe) return best.n / (best.I.length / 3) < 4e-4; const { an, T, B, I } = best; f.marks = f.p.seamMarks === false ? null : an.seams.sig[0].slice();
+  classify(f, an); const before = an.lockPct; ease(f, an); const m = formMesh(f), v0 = m.vStart, V = m.positions.map((v, i) => i < 3 * v0 ? 0 : v - B[i]), B2 = B.slice(); for (let i = 0; i < 3 * v0; i++) B2[i] = m.positions[i];
+  if (best.n) fillOut(B2, I, T.dirs, 8, T.lab); const H = holdBack(B2, V, I, T.lab, T.dirs), P = H.P; if (H.n) { fillOut(P, I, T.dirs, 8, T.lab); } H.bad = catches(P, I, T.lab, T.dirs).out;
+  let zt = 0; for (let j = 0; j < f.NR; j++) for (let i = 0; i < f.NC; i++) { const id = j * f.NC + i, q = 3 * (v0 + id), x = P[q] - f.cx[j], y = P[q + 1] - f.cy[j]; f.rho[id] = hyp(x, y); f.phi[id] += wrapPi(Math.atan2(y, x) - f.phi[id]); f.zo[id] = P[q + 2] - f.z[j]; if (P[q + 2] > zt) zt = P[q + 2]; }
+  const pq = 3 * (v0 + f.NR * f.NC); f.pole = [P[pq], P[pq + 1], P[pq + 2]]; f.H = Math.max(zt, f.pole[2]);
+  const R = relReport(f, P, I, T.lab, T.dirs, H.bad), st = new Uint8Array(f.NC * f.NR); for (let t = 0; t < T.lab.length; t++) { const s = R.cls[t] >= 200 ? 2 : R.cls[t] >= 100 ? 1 : 0; if (s) for (let e = 0; e < 3; e++) { const v = I[3 * t + e] - v0; if (v >= 0 && v < st.length && st[v] < s) st[v] = s; } }
+  an.state = st; an.lockPct = R.lockPct; an.lowPct = R.lowPct; an.before = Math.max(before, H.first); an.eased = true; an.added = Math.max(best.added, 0) / f.k; an.body = 'turned ' + best.n + ' ' + H.n; f.rel = an; f.tris = { lab: T.lab, dirs: T.dirs }; return an;
+}
+// bent turned forms are tried on coarse rings first
+const PROBED = new Map(); function probeTurned(p) { if (!p.rel || isFree(p) || !axisOf(p, p.height)) return; const k = lvKey(p); if (!PROBED.has(k)) { const f = roundForm({ ...p, t1: 'none', t2: 'none', grainMm: 0, touches: [] }, 160, 200); PROBED.set(k, releaseTurned(f, true)); } if (!PROBED.get(k)) VIAF.add(k); }
+
+// how the plaster is shared out. Parts leave one after another; everything a part meets on its way out is its own or already gone, and nothing it holds sits behind the form
+function triOn(V, o, n, h) { const nx = n[0], sz = nx * n[1]; return (x, y, z) => { const a = clamp((x - o[0]) / h, 0, n[0] - 1.001), b = clamp((y - o[1]) / h, 0, n[1] - 1.001), c = clamp((z - o[2]) / h, 0, n[2] - 1.001), i = a | 0, j = b | 0, k = c | 0, u = a - i, v = b - j, w = c - k, q = k * sz + j * nx + i; return ((V[q] * (1 - u) + V[q + 1] * u) * (1 - v) + (V[q + nx] * (1 - u) + V[q + nx + 1] * u) * v) * (1 - w) + ((V[q + sz] * (1 - u) + V[q + sz + 1] * u) * (1 - v) + (V[q + sz + nx] * (1 - u) + V[q + sz + nx + 1] * u) * v) * w; }; }
+let SHC = { k: '', v: null };
+// inside or outside of a finished mesh on a lattice, by the crossings along each column
+function insideOf(P, I, o, n, h) {
+  const [nx, ny, nz] = n, C = Array.from({ length: nx * ny }, () => null), ox = o[0] + 0.00137, oy = o[1] + 0.00211; for (let t = 0; t < I.length; t += 3) { const a = 3 * I[t], b = 3 * I[t + 1], c = 3 * I[t + 2], x0 = (P[a] - ox) / h, y0 = (P[a + 1] - oy) / h, x1 = (P[b] - ox) / h, y1 = (P[b + 1] - oy) / h, x2 = (P[c] - ox) / h, y2 = (P[c + 1] - oy) / h, i0 = Math.ceil(Math.min(x0, x1, x2)), i1 = Math.floor(Math.max(x0, x1, x2)), j0 = Math.ceil(Math.min(y0, y1, y2)), j1 = Math.floor(Math.max(y0, y1, y2)); if (i0 > i1 || j0 > j1) continue; const D = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2); if (Math.abs(D) < 1e-12) continue; for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const l = ((y1 - y2) * (i - x2) + (x2 - x1) * (j - y2)) / D, m = ((y2 - y0) * (i - x2) + (x0 - x2) * (j - y2)) / D; if (l < 0 || m < 0 || l + m >= 1) continue; const q = j * nx + i; (C[q] = C[q] || []).push(l * P[a + 2] + m * P[b + 2] + (1 - l - m) * P[c + 2]); } }
+  const V = new Float32Array(nx * ny * nz).fill(8); for (let q = 0; q < nx * ny; q++) if (C[q]) { const l = C[q].sort((x, y) => x - y); for (let e = 0; e + 1 < l.length; e += 2) for (let k = Math.max(0, Math.ceil((l[e] - o[2]) / h)); k < nz && o[2] + k * h < l[e + 1]; k++) V[k * nx * ny + q] = -8; } return V;
+}
+function shares(f, lab, skin) { // skin: the finished surface, where relief is deep enough to matter
+  const p = f.p, key = f.F.key + p.plasterWall + JSON.stringify(f.F.dirs); if (!skin && SHC.k === key) return SHC.v;
+  const k = f.k, dirs = f.F.dirs, nd = dirs.length, wall = p.plasterWall, body = bodyMesh(p, 9000).all, B = skin ? f.mesh.positions : f.B, I = f.I, mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9]; for (let i = 0; i < B.length; i++) { const e = i % 3; if (B[i] < mn[e]) mn[e] = B[i]; if (B[i] > mx[e]) mx[e] = B[i]; }
+  const h = clamp(Math.max(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]) / 110, 2, 4.5), o = mn.map(v => v - wall - 3 * h), n = [0, 1, 2].map(e => Math.ceil((mx[e] + wall + 3 * h - o[e]) / h) + 1), [nx, ny, nz] = n, sz = nx * ny, N = sz * nz;
+  let field = (x, y, z) => body(x / k, y / k, z / k) * k; if (skin) { const S = insideOf(B, I, o, n, h); skin.side = (x, y, z) => { const i = clamp(Math.round((x - o[0]) / h), 0, nx - 1), j = clamp(Math.round((y - o[1]) / h), 0, ny - 1), e = clamp(Math.round((z - o[2]) / h), 0, nz - 1); return S[e * sz + j * nx + i]; }; field = skin; }
+  const D = distances(onLattice(field, o, n, h), n, h), DL = 0.35, RM = 3, sweep = (V, d) => { const W = V.map(v => -v), g = wayOut(W, n, h, d.map(v => -v), 0, null); for (let q = 0; q < N; q++) g[q] = -g[q]; return g; };
+  // how far a point stands from the shadow the form throws along a pull: plus where the way out is open, minus behind the form
+  const near3 = disc(RM / 0.5).map(([a, b]) => [a, b, hyp(a, b) * 0.5]), open = dirs.map(d => { const T = tops(B, I, d, 0.5), { gx, gy, a0, b0, top } = T, [ex, ey] = pullFrame(d), b8 = 8, cx = Math.ceil(gx / b8), cy = Math.ceil(gy / b8), lo = new Float32Array(cx * cy).fill(1e9), hi = new Float32Array(cx * cy).fill(-1e9), L = new Float32Array(cx * cy), H = new Float32Array(cx * cy);
+    for (let j = 0, q = 0; j < gy; j++) for (let i = 0; i < gx; i++, q++) { const c = (j >> 3) * cx + (i >> 3), v = top[q]; if (v < lo[c]) lo[c] = v; if (v > hi[c]) hi[c] = v; } for (let j = 0; j < cy; j++) for (let i = 0; i < cx; i++) { let a = 1e9, b = -1e9; for (let y = j - 1; y <= j + 1; y++) for (let x = i - 1; x <= i + 1; x++) { const out = x < 0 || y < 0 || x >= cx || y >= cy, c = y * cx + x; a = Math.min(a, out ? -1e9 : lo[c]); b = Math.max(b, out ? -1e9 : hi[c]); } L[j * cx + i] = a; H[j * cx + i] = b; }
+    return (x, y, z) => { const i = Math.round((x * ex[0] + y * ex[1] + z * ex[2] - a0) * 2), j = Math.round((x * ey[0] + y * ey[1] + z * ey[2] - b0) * 2); if (i < 0 || j < 0 || i >= gx || j >= gy) return RM; const w = x * d[0] + y * d[1] + z * d[2] + 0.04, c = (j >> 3) * cx + (i >> 3); if (w >= H[c]) return RM; if (w < L[c]) return -RM; const s = top[j * gx + i] <= w; for (const [a, b, r] of near3) { const u = i + a, v = j + b; if ((u < 0 || v < 0 || u >= gx || v >= gy || top[v * gx + u] <= w) !== s) return s ? r : -r; } return s ? RM : -RM; }; });
+  const G = open.map(g => { const V = new Float32Array(N); for (let q = 0; q < N; q++) V[q] = D[q] < -h ? -RM : g(o[0] + q % nx * h, o[1] + (q / nx | 0) % ny * h, o[2] + (q / sz | 0) * h); return V; });
+  // near the skin a part keeps what the parting lines give it, further away the plaster goes by side
+  const near = new Int8Array(N).fill(-1), far = new Uint8Array(N), Q = new Int32Array(N); let qt = 0; for (let t = 0; t < lab.length; t++) { const a = 3 * I[3 * t], b = 3 * I[3 * t + 1], c = 3 * I[3 * t + 2], q = Math.round(((B[a + 2] + B[b + 2] + B[c + 2]) / 3 - o[2]) / h) * sz + Math.round(((B[a + 1] + B[b + 1] + B[c + 1]) / 3 - o[1]) / h) * nx + Math.round(((B[a] + B[b] + B[c]) / 3 - o[0]) / h); if (near[q] < 0) { near[q] = lab[t]; Q[qt++] = q; } }
+  for (let qh = 0; qh < qt; qh++) { const q = Q[qh], i = q % nx, j = (q / nx | 0) % ny, e = q / sz | 0; for (let s = 0; s < 6; s++) { if (s === 0 && i === nx - 1 || s === 1 && !i || s === 2 && j === ny - 1 || s === 3 && !j || s === 4 && e === nz - 1 || s === 5 && !e) continue; const m = q + [1, -1, nx, -nx, sz, -sz][s]; if (near[m] < 0) { near[m] = near[q]; far[m] = Math.min(250, far[q] + 1); Q[qt++] = m; } } }
+  const C = [0, 1, 2].map(e => (mn[e] + mx[e]) / 2), Rb = Math.max(mx[0] - mn[0], mx[1] - mn[1]) / 2 + wall, Hf = mx[2], Sc = dirs.map(() => new Float32Array(N)); for (let q = 0; q < N; q++) { const x = o[0] + q % nx * h - C[0], y = o[1] + (q / nx | 0) % ny * h - C[1], z = o[2] + (q / sz | 0) * h; for (let e = 0; e < nd; e++) { const d = dirs[e]; Sc[e][q] = (d[2] > 0.9 ? 4 * (z - 0.9 * Hf) / Hf : (x * d[0] + y * d[1]) / Rb + d[2] * (z - 0.7 * Hf) / Hf) + (near[q] === e ? 2.6 * Math.exp(-far[q] * h / 9) : 0) + (D[q] > 0 && G[e][q] < -DL ? -3 - Math.min(3, -G[e][q] / h) : 0); } }
+  const mine = (e, R) => { const m = new Float32Array(N), a = Sc[e]; for (let q = 0; q < N; q++) { let w = 1; for (const u of R) if (u !== e && Sc[u][q] > a[q]) { w = 0; break; } m[q] = w; } return m; };
+  // tilted parts leave first, then whichever meets the least on its way
+  const order = [], rest = dirs.map((_, i) => i).sort((a, b) => dirs[b][2] - dirs[a][2]); const phi = [];
+  // plaster cut off from the outside by a part that leaves earlier would be a loose lump
+  const gone = new Uint8Array(N), loose = (g, c) => { const sn = new Uint8Array(N), st = []; const ok = q => !sn[q] && D[q] > 0.2 * h && !gone[q] && !(g[q] > 0.5 && c[q] > -DL); for (let q = 0; q < N; q++) { const i = q % nx, j = (q / nx | 0) % ny, e = q / sz | 0; if ((i < 4 || j < 4 || i > nx - 5 || j > ny - 5 || e > nz - 5) && ok(q)) { sn[q] = 1; st.push(q); } } while (st.length) { const q = st.pop(), i = q % nx, j = (q / nx | 0) % ny, e = q / sz | 0; for (let s = 0; s < 6; s++) { if (s === 0 && i === nx - 1 || s === 1 && !i || s === 2 && j === ny - 1 || s === 3 && !j || s === 4 && e === nz - 1 || s === 5 && !e) continue; const m = q + [1, -1, nx, -nx, sz, -sz][s]; if (ok(m)) { sn[m] = 1; st.push(m); } } } const at = []; for (let q = 0; q < N; q++) if (ok(q)) at.push(q); return { at, n: at.length }; };
+  while (rest.length > 1) {
+    let e, S; const one = c => { const m = mine(c, rest); let g = sweep(m, dirs[c]), v = 0, cut = 0; for (let q = 0; q < N; q++) if (g[q] > 0.5 && m[q] < 1 && D[q] > 0) v++;
+      for (let t = 0; t < 2; t++) { const L = loose(g, G[c]); if (!L.n) break; cut = 0; let got = 0; for (const q of L.at) if (G[c][q] >= -DL) { m[q] = 1; got++; } else cut++; if (!got) break; g = sweep(m, dirs[c]); } return { e: c, S: g, v: v + 40 * cut }; };
+    if (dirs[rest[0]][2] > 0.05 || rest.length < 3) ({ e, S } = one(rest[0])); else { let bc = 1e18; for (const c of rest) { const w = one(c); if (w.v < bc) { bc = w.v; ({ e, S } = w); } } }
+    rest.splice(rest.indexOf(e), 1); order.push(e);
+    let K = new Float32Array(N); for (let q = 0; q < N; q++) { let g = -1e9; for (const u of rest) if (G[u][q] > g) g = G[u][q]; K[q] = D[q] > 0 ? Math.max(-h, -g - DL) : -h; } K = sweep(K, dirs[e]);
+    for (let it = 0; it < 3; it++) for (const st of [1, nx, sz]) { const T = S.slice(); for (let q = st; q < N - st; q++) S[q] = (T[q - st] + T[q] + T[q + st]) / 3; }
+    const F = S; for (let q = 0; q < N; q++) if (F[q] > 0.5 && G[e][q] > -DL || K[q] > 0) gone[q] = 1; for (let q = 0; q < N; q++) F[q] = Math.max((S[q] - 0.5) * 4 * h, K[q]); const far0 = triOn(F, o, n, h), others = rest.slice();
+    phi.push((x, y, z) => { const a = open[e](x, y, z); if (a <= -RM) return -RM; let m = -RM; for (const u of others) { const v = open[u](x, y, z); if (v > m) m = v; if (m >= RM) break; } return Math.min(Math.max(a + DL, a - m), Math.max(far0(x, y, z), Math.min(-m - DL, a - m))); });
+  }
+  order.push(rest[0]); const v = { order, phi, dirs, part: (x, y, z) => { for (let i = 0; i < phi.length; i++) if (phi[i](x, y, z) > 0) return order[i]; return order[phi.length]; } }; if (!skin) SHC = { k: key, v }; return v;
+}
+// crumbs of plaster smaller than a pea are left out
+function crumbs(m) {
+  const P = m.positions, I = m.indices, u = Int32Array.from({ length: P.length / 3 }, (_, i) => i), at = x => { while (u[x] !== x) x = u[x] = u[u[x]]; return x; }; for (let t = 0; t < I.length; t += 3) { u[at(I[t])] = at(I[t + 1]); u[at(I[t + 1])] = at(I[t + 2]); }
+  const V = new Map(); for (let t = 0; t < I.length; t += 3) { const [a, b, c] = [3 * I[t], 3 * I[t + 1], 3 * I[t + 2]], r = at(I[t]); V.set(r, (V.get(r) || 0) + (P[a] * (P[b + 1] * P[c + 2] - P[b + 2] * P[c + 1]) - P[a + 1] * (P[b] * P[c + 2] - P[b + 2] * P[c]) + P[a + 2] * (P[b] * P[c + 1] - P[b + 1] * P[c])) / 6); } if (V.size < 2) return m;
+  const J = [], id = new Map(), Q = []; for (let t = 0; t < I.length; t += 3) if (Math.abs(V.get(at(I[t]))) > 300) for (let e = 0; e < 3; e++) { const v = I[t + e]; let k = id.get(v); if (k === undefined) { k = Q.length / 3; id.set(v, k); Q.push(P[3 * v], P[3 * v + 1], P[3 * v + 2]); } J.push(k); } return { ...m, positions: Float32Array.from(Q), indices: Uint32Array.from(J) };
+}
+// a second try where a cut comes out with pinched edges
+function fewest(make, h) { let best = null, bc = 1e9; for (const q of [1, 0.97]) { const m = make(h * q), c = FC.checkClosed(m); if (c < bc) { best = m; bc = c; } if (c <= 8) break; } return best; }
+// the parts, cut from a box around the form
+function releasedMold(f, an) {
+  const w = f.p.plasterWall, b = RZ.bounds(f.mesh), lo = b.mn.map(v => v - w), hi = b.mx.map(v => v + w), h = RZ.moldBlocks.exact ? clamp(f.H / 160, 2.4, 3.8) : Math.max(3, f.H / 95), skin = skinField(f), P = f.mesh.positions, out = []; let mv = 0; for (let i = 0; i < P.length; i++) if (P[i - i % 3 + 2] > 0) mv = Math.max(mv, Math.abs(P[i] - f.B[i])); if (mv > 0.4) an.shares = shares(f, f.lab, skin); const S = an.shares; lo[2] = -f.spareH + 0.01;
+  S.order.forEach((e, i) => { const g = (x, y, z) => { const box = Math.max(lo[0] - x, x - hi[0], lo[1] - y, y - hi[1], lo[2] - z, z - hi[2]); if (box > 6) return box; let v = box; const s = skin(x, y, z); if (s < -8) return Math.max(v, -s); for (let q = 0; q < i; q++) { const u = S.phi[q](x, y, z); if (u > v) v = u; } if (i < S.phi.length) v = Math.max(v, -S.phi[i](x, y, z)); return Math.max(v, -s); }, cut = q => RZ.polygonize(g, { mn: lo, mx: hi }, q, { project: 1 }), m = RZ.moldBlocks.exact ? fewest(q => crumbs(cut(q)), h) : crumbs(cut(h)), d = S.dirs[e];
+    out[e] = { positions: m.positions, indices: m.indices, pull: Math.atan2(d[1], d[0]), dir: d, name: (d[2] > 0.9 ? 'top cap' : 'part ' + (e + 1)), step: i + 1 }; }); return out;
+}
+
 // ---------- one call for both kinds ----------
 const full = p0 => Object.assign({}, FC.DEFAULTS, DEF, p0);
 function buildForm(p0, a, b) { // turned: columns, rows; free: number of points
   const p = full(p0); if (!isFree(p)) return roundForm(p, a, b); const f = freeForm(p, b ? a * b : a); f.plan = null; return f; }
-function settle(f, quick) { // free forms: plan the pulls, relax what would catch, put everything on the mesh
-  const p = f.p; if (!quick) { f.plan = pullsOf(p); if (f.D) f.lab0 = shareOut(f, f.plan.dirs); if (f.D && p.ease !== false) f.eased = easeFree(f, f.plan.dirs, Math.max(1, Math.min(p.t1 === 'none' ? 99 : p.t1gap, p.t2 === 'none' ? 99 : p.t2gap) * 0.12)); } return finishFree(f, quick ? null : f.plan.dirs); }
+function settle(f, quick, guide) { // free forms: plan the pulls, relax what would catch, put everything on the mesh
+  const p = f.p; if (!quick && p.rel) return settleRel(f, guide); if (!quick) { f.plan = pullsOf(p); if (f.D) f.lab0 = shareOut(f, f.plan.dirs); if (f.D && p.ease !== false) f.eased = easeFree(f, f.plan.dirs, Math.max(1, Math.min(p.t1 === 'none' ? 99 : p.t1gap, p.t2 === 'none' ? 99 : p.t2gap) * 0.12)); } return finishFree(f, quick ? null : f.plan.dirs); }
 const STR = { subtle: 0.35, medium: 0.7, bold: 1.2 }, OLDVARY = FC.vary;
 function vary(parent, opt) {
   const p = OLDVARY(parent, opt), a = STR[opt.strength] || 0.7, vs = opt.vary || {}, r = rng(opt.series * 1013 + opt.index * 7919 + 17), J = Array.from({ length: 40 }, () => r() * 2 - 1), mv = (k, x, lo, hi) => { p[k] = +clamp((p[k] === undefined ? DEF[k] : p[k]) + x * a, lo, hi).toFixed(3); };
@@ -1731,9 +2034,9 @@ function vary(parent, opt) {
   if (vs.silhouette && !free) { if (p.bend) mv('bend', J[8] * 25, -80, 80); if (p.sway) mv('sway', J[9] * 0.2, 0, 0.8); }
   if (vs.twist && free && p.fTwist) p.fTwist = Math.round(clamp(p.fTwist + J[10] * 90 * a, -360, 360)); if (vs.lean && free) { p.lean = clamp((p.lean || 0) + 0.12 * a * J[11], 0, 0.6); p.leanDir = Math.round(mod((p.leanDir || 0) + 120 * a * J[12], 360)); }
   if (vs.surface) for (const [q, o] of [['t1', 13], ['t2', 18]]) if (p[q] && p[q] !== 'none') { p[q + 'gap'] = +clamp(p[q + 'gap'] * (1 + 0.35 * a * J[o]), 2, 120).toFixed(1); p[q + 'mm'] = +clamp(p[q + 'mm'] * (1 + 0.35 * a * J[o + 1]), -30, 30).toFixed(2); mv(q + 'char', 0.25 * J[o + 2], 0, 1); mv(q + 'var', 0.25 * J[o + 3], 0, 1); }
-  return p;
+  p.rel = 1; return p; // every variation lets go of its mold, also when the design it comes from was saved before that rule
 }
-return { DEF, FAMS, SECS, SKINS, TOUCH, touchesOf, isFree, isPierced, full, buildForm, settle, formMesh, analyze, ease, moldInfo, moldPieces, seamLines, bounds, gridFor, vary, rng };
+return { spots: p => { const k = lvKey(full(p)); return [hashOf(k), LVL.get(k) || []]; }, releaseTurned, probeTurned, asFree: p => { if (!isFree(p)) VIAF.add(lvKey(p)); return p; }, DEF, FAMS, SECS, SKINS, TOUCH, touchesOf, isFree, isPierced, full, buildForm, settle, formMesh, analyze, ease, moldInfo, moldPieces, seamLines, bounds, gridFor, vary, rng };
 })();
 
 // ===== one front door: FC.* keeps working for designs saved before (no eng), and serves the new builder (eng 2) =====
@@ -1741,24 +2044,26 @@ const ENG = (() => {
 const L = Object.assign({}, FC), is2 = x => !!x && x.eng === 2;
 const RES = { std: [0.8, 300000], fine: [0.5, 700000], ultra: [0.35, 1500000] }; // vertex spacing in fired mm, most points
 const PLAN = 150000; // points used to plan the mold of a free form
-const built = (p, n, h, quick) => { if (FS.isFree(FS.full(p))) { const f = FS.buildForm(p, n); return FS.settle(f, quick); } return FS.buildForm(p, ...FS.gridFor(FS.full(p), h, n)); };
-const plan = f => { const an = FS.analyze(f); if (f.kind === 'free' || f.p.ease === false) return an; const b = an.lockPct; if (!f.plain) FS.ease(f, an); an.before = Math.max(b, f.p.adapt ? f.before0 : 0); an.added = f.added; return an; };
+const built = (p, n, h, quick, guide) => { if (FS.isFree(FS.full(p))) { const f = FS.buildForm(p, n); return FS.settle(f, quick, guide); } return FS.buildForm(p, ...FS.gridFor(FS.full(p), h, n)); };
+const plan = f => { if (f.p.rel && f.kind === 'round') { const a = FS.releaseTurned(f); a.added = a.added || 0; return a; } const an = FS.analyze(f); if (f.kind === 'free' || f.p.ease === false) return an; const b = an.lockPct; if (!f.plain) FS.ease(f, an); an.before = Math.max(b, f.p.adapt ? f.before0 : 0); an.added = f.added; return an; };
+const catching = (f, an) => f.kind === 'round' && !!f.p.rel && an.lockPct > 0.002; // then it is built again as a free form
 const partNames = an => { const o = []; for (let i = 0; i < an.seams.N; i++) o.push(an.dirs && an.dirs[i][2] > 0.9 ? 'top cap' : 'side'); if (an.hasTop) o.push('top cap'); if (an.hasBot) o.push('base part'); return o; };
 const slimF = (f, m) => ({ eng: 2, p: f.p, kind: f.kind, branch: f.kind === 'free', k: f.k, H: f.H, Wh: f.Wh, pole: f.pole, spareR: f.spareR, spareClamped: f.spareClamped, spareH: f.spareH, _mesh: m || FS.formMesh(f), _b: FS.bounds(f) });
-const slimA = (f, an, m) => ({ table: an.table, seams: { N: an.seams.N, psi: an.seams.psi.slice() }, parts: an.parts, caps: an.caps || 0, state: an.state.slice(), lockPct: an.lockPct, before: an.before, added: an.added || 0, eased: !!an.eased, hasTop: !!an.hasTop, hasBot: !!an.hasBot, branch: !!an.branch, dirs: an.dirs || null, _lines: FS.seamLines(f, an), _info: FS.moldInfo(f, an), _vol: L.volume(m) });
+const slimA = (f, an, m) => ({ table: an.table, seams: { N: an.seams.N, psi: an.seams.psi.slice() }, parts: an.parts, caps: an.caps || 0, state: an.state.slice(), lockPct: an.lockPct, before: an.before, added: an.added || 0, eased: !!an.eased, hasTop: !!an.hasTop, hasBot: !!an.hasBot, branch: !!an.branch, body: an.body, filled: an.filled || 0, dirs: an.dirs || null, _lines: FS.seamLines(f, an), _info: FS.moldInfo(f, an), _vol: L.volume(m) });
 let last = null;
 const piecesOf = (f, an, A, step) => FS.moldPieces(f, an, A, step).map((q, i) => ({ positions: Float32Array.from(q.positions), indices: Uint32Array.from(q.indices), dir: q.dir, name: q.name || partNames(an)[i] }));
 const own = m => ({ ...m, positions: m.positions.slice(), indices: m.indices.slice() });
 const jobs = {
   quick({ p, n, cap = 16000 }) { const f = built(p, FS.isFree(FS.full(p)) ? Math.min(n, cap) : n, 0.3, true); return { f: slimF(f, own(FS.formMesh(f))) }; },
-  full({ p, n }) { const free = FS.isFree(FS.full(p)), f = built(p, free ? PLAN : n, 0.3), an = plan(f), m = own(FS.formMesh(f)); last = { f, an }; return { f: slimF(f, m), an: slimA(f, an, m) }; },
+  full({ p, n }) { FS.probeTurned(FS.full(p)); const free = FS.isFree(FS.full(p)), f = built(p, free ? PLAN : n, 0.3), an = plan(f); if (catching(f, an)) { FS.asFree(FS.full(p)); return jobs.full({ p, n }); } const m = own(FS.formMesh(f)); last = { f, an }; return { f: slimF(f, m), an: slimA(f, an, m) }; },
   pieces({ A, step }) { return last ? piecesOf(last.f, last.an, A, step) : []; },
   make({ p, res, mold }) {
     RZ.moldBlocks.exact = true; try { return jobs.make2({ p, res, mold }); } finally { RZ.moldBlocks.exact = false; }
   },
   make2({ p, res, mold }) {
-    const r = RES[res] || RES.std; if (!FS.isFree(FS.full(p))) { const f = built(p, r[1], r[0]), an = plan(f), m = FS.formMesh(f); return { f: slimF(f, m), an: slimA(f, an, m), pieces: mold ? piecesOf(f, an, Math.max(24, Math.ceil(f.NC / an.seams.N) + 4), 1) : null }; }
-    const g = built(p, PLAN, 0.3), an = plan(g), a = slimA(g, an, g.mesh), pieces = mold ? piecesOf(g, an, 0, 1) : null, f = built(p, r[1], r[0]), m = own(FS.formMesh(f)); return { f: slimF(f, m), an: a, pieces };
+    const r = RES[res] || RES.std; FS.probeTurned(FS.full(p)); if (!FS.isFree(FS.full(p))) { const f = built(p, r[1], r[0]), an = plan(f); if (catching(f, an)) { FS.asFree(FS.full(p)); return jobs.make2({ p, res, mold }); } const m = FS.formMesh(f); return { f: slimF(f, m), an: slimA(f, an, m), pieces: mold ? piecesOf(f, an, Math.max(24, Math.ceil(f.NC / an.seams.N) + 4), 1) : null }; }
+    let g = built(p, PLAN, 0.3), an = plan(g); const f = built(p, r[1], r[0], false, g), m = own(FS.formMesh(f)); if (f.rel && f.rel.level !== an.level) { g = built(p, PLAN, 0.3); an = plan(g); } // the fine skin asked for more softening: the mold follows
+    const a = slimA(g, an, g.mesh), pieces = mold ? piecesOf(g, an, 0, 1) : null; if (f.rel) { a.lockPct = f.rel.lockPct; if (an.shares) a.order = an.shares.order.slice(); } return { f: slimF(f, m), an: a, pieces };
   },
 };
 const pack = p => { const q = {}; for (const k in p) if (p[k] !== undefined) q[k] = p[k]; return JSON.parse(JSON.stringify(q)); };
@@ -1777,6 +2082,8 @@ function lane(name) {
 }
 const here = t => setTimeout(() => { try { t.yes(jobs[t.job](t.args)); } catch (e) { t.no(e); } }, 10);
 function call(job, args, name = 'quick') { if (args && args.p) args = { ...args, p: pack(args.p) }; return new Promise((yes, no2) => { const t = { yes, no: no2, job, args }, w = lane(name); if (!w.wk) return here(t); const id = ++no; w.wait.set(id, t); w.wk.postMessage({ id, job, args }); }); }
+// a newer design makes a running plan pointless: stop it, unless something else is waiting there too
+function drop(name, job) { const w = lanes[name]; if (!w || !w.wk || !w.wait.size) return false; for (const t of w.wait.values()) if (t.job !== job) return false; w.wk.terminate(); for (const t of w.wait.values()) t.no(new Error('dropped')); w.wait.clear(); delete lanes[name]; return true; }
 FC.formMesh = f => is2(f) ? f._mesh : L.formMesh(f);
 FC.analyze = f => { const a = L.analyze(f); a.parts = a.seams.N; return a; };
 FC.seamLines = (f, a) => a._lines || L.seamLines(f, a);
@@ -1785,7 +2092,7 @@ FC.moldPieces = (f, a, n, s) => a._pieces || L.moldPieces(f, a, n, s).map(q => O
 FC.bounds = f => { if (is2(f)) return f._b; const mn = [1e9, 1e9, 0], mx = [-1e9, -1e9, f.H]; for (let j = 0; j < f.NR; j++) for (let i = 0; i < f.NC; i++) { const id = j * f.NC + i, x = f.cx[j] + f.rho[id] * Math.cos(f.phi[id]), y = f.cy[j] + f.rho[id] * Math.sin(f.phi[id]); mn[0] = Math.min(mn[0], x); mx[0] = Math.max(mx[0], x); mn[1] = Math.min(mn[1], y); mx[1] = Math.max(mx[1], y); } return { mn, mx }; };
 FC.vary = (p, o) => is2(p) ? FS.vary(p, o) : L.vary(p, o);
 const formAt = async (p, n, name) => is2(p) ? (await call('quick', { p, n, cap: n }, name)).f : L.buildForm(p, 150, 150);
-return { is2, jobs, buffers, call, formAt, partNames, RES, get inPage() { return broken; } };
+return { last: () => last, is2, jobs, buffers, call, drop, formAt, partNames, RES, get inPage() { return broken; } };
 })();
 
 </script>
@@ -1866,7 +2173,7 @@ const IRR_KEYS = ['face', 'faceDir', 'faceSoft', 'faceB', 'faceBAmt', 'bandBase'
 const irrDefaults = () => Object.fromEntries(IRR_KEYS.map(k => [k, D[k]]));
 const FORM_KEYS = [...IRR_KEYS, 'seed', 'height', 'width', 'depthRatio', 'profile', 'domeStart', 'crown', 'foot', 'lobes', 'lobeDepth', 'lobeSharp', 'twist', 'irregular', 'detail', 'bumps', 'bumpSize', 'bumpHeight', 'strata', 'strataDepth', 'lean', 'leanDir', 'sides', 'facet', 'push', 'pushDir', 'pushHeight', 'smoothness'];
 const presetParams = (name) => { for (const g in PRESETS) if (PRESETS[g][name]) return PRESETS[g][name]; };
-const formFrom = (o) => { const r = {}; FORM_KEYS.forEach(k => r[k] = k === 'profile' ? D.profile.slice() : D[k]); Object.assign(r, JSON.parse(JSON.stringify(FS.DEF)), JSON.parse(JSON.stringify(o))); return r; };
+const formFrom = (o) => { const r = {}; FORM_KEYS.forEach(k => r[k] = k === 'profile' ? D.profile.slice() : D[k]); Object.assign(r, JSON.parse(JSON.stringify(FS.DEF)), { rel: 1 }, JSON.parse(JSON.stringify(o))); return r; };
 
 let P = { ...D, ...formFrom(presetParams('Scholar Stone')), name: 'Scholar Stone', preset: 'Scholar Stone', exportRes: 'std', lampGlow: .6 };
 let view = 'porcelain', lampOn = false;
@@ -1947,7 +2254,7 @@ $('#name').addEventListener('change', e => { P.name = e.target.value.trim() || '
 
 // ---------- the new forms (P.eng 2): families, cross-sections, openings and surface patterns ----------
 const n1 = v => Math.abs(v) >= 10 ? Math.round(v * 10) / 10 : Math.round(v * 100) / 100, pct = v => Math.round(v * 100) + '%', deg = v => v + '°', is2 = () => P.eng === 2;
-const up2 = () => { if (P.eng !== 2) P = { ...P, ...JSON.parse(JSON.stringify(FS.DEF)) }; }; // a design saved earlier moves to the new builder the first time a new tool is used
+const up2 = () => { if (P.eng !== 2) P = { ...P, ...JSON.parse(JSON.stringify(FS.DEF)), rel: 1, adapt: false }; }; // a design saved earlier moves to the new builder the first time a new tool is used
 const lay = q => [[q + 'gap', 'Size', 2, 90, .5, v => n1(v) + ' mm'], [q + 'mm', 'Relief', -20, 25, .1, v => v ? n1(v) + ' mm' + (v < 0 ? ' inward' : '') : 'flat'], [q + 'char', 'Character', 0, 1, .01, v => { const S = FS.SKINS[P[q]] || []; return v < .34 ? S[5] || 'soft' : v > .66 ? S[6] || 'crisp' : 'medium'; }], [q + 'var', 'Irregular', 0, 1, .01, v => v ? pct(v) : 'regular'], [q + 'stretch', 'Stretch', .3, 4, .05, v => v < .95 ? 'wide' : v > 1.05 ? 'tall ' + v.toFixed(1) + '×' : 'even'],
   [q + 'lo', 'From', 0, .95, .01, v => v ? pct(v) + ' up' : 'the base'], [q + 'hi', 'To', .05, 1, .01, v => v < 1 ? pct(v) + ' up' : 'the top'], [q + 'fade', 'Edge', .02, .5, .01, v => v < .06 ? 'sharp' : v < .2 ? 'soft' : 'gradual'], [q + 'side', 'One side only', 0, 1, .01, v => v ? pct(v) : 'all around'], [q + 'dir', 'Which side', 0, 359, 1, deg]];
 const SL2 = {
@@ -1971,11 +2278,11 @@ const j2 = (a, b) => a + rnd() * (b - a), r01 = v => +v.toFixed(2);
 const FAM_TUNE = { stone: { fN: [2, 5] }, arp: { fN: [3, 6], fSpread: [.4, .8] }, cairn: { fN: [3, 6], fThick: [.1, .7], fVar: [.4, .9], wander: [0, .15] }, cut: { fN: [8, 18], fBlend: [.1, .45], wander: [0, .1] }, bubbles: { fN: [14, 40], fBlend: [.2, .6], fVar: [.3, .8] }, crystal: { fN: [3, 8], fBlend: [.08, .3], wander: [0, .02], fTwist: 0 }, ring: { fN: [1, 3] }, knot: { fN: [2, 5], fThick: [.4, .75] }, shell: { fN: [3, 6], fThick: [.4, .7], wander: [0, .1] }, spine: { fN: [4, 8], fVar: [.2, .7], wander: [0, .15] }, cage: { fN: [3, 5], fSpread: [.4, .8] }, coral: { fN: [5, 11], fThick: [.3, .6] }, flame: { fN: [3, 6], fThick: [.4, .7] }, ribbon: { fN: [2, 5], fThick: [.25, .55], fSpread: [.4, .7] } };
 function famStart(k) {
   const T = FAM_TUNE[k] || {}, pick = (q, a, b) => T[q] === 0 ? 0 : r01(j2(...(T[q] || [a, b])));
-  return { kind: 'free', fam: k, fN: Math.round(pick('fN', 2, 5)), fThick: pick('fThick', .35, .65), fSpread: pick('fSpread', .35, .7), fBlend: pick('fBlend', .3, .65), fVar: pick('fVar', .2, .6), wander: pick('wander', 0, .3), fTwist: T.fTwist === 0 || rnd() < .6 ? 0 : Math.round(j2(-140, 140)), lean: rnd() < .25 ? r01(j2(.05, .3)) : 0, leanDir: Math.floor(rnd() * 360), seed: 1 + Math.floor(rnd() * 98) };
+  return { rel: 1, kind: 'free', fam: k, fN: Math.round(pick('fN', 2, 5)), fThick: pick('fThick', .35, .65), fSpread: pick('fSpread', .35, .7), fBlend: pick('fBlend', .3, .65), fVar: pick('fVar', .2, .6), wander: pick('wander', 0, .3), fTwist: T.fTwist === 0 || rnd() < .6 ? 0 : Math.round(j2(-140, 140)), lean: rnd() < .25 ? r01(j2(.05, .3)) : 0, leanDir: Math.floor(rnd() * 360), seed: 1 + Math.floor(rnd() * 98) };
 }
 $('#fams').innerHTML = `<button class="chip" data-v="round">Turned</button>` + Object.entries(FS.FAMS).map(([k, f]) => `<button class="chip" data-v="${k}">${f.label}</button>`).join('');
 document.querySelectorAll('#fams .chip').forEach(b => b.addEventListener('click', () => {
-  up2(); const k = b.dataset.v; if (k === 'round') { if (P.kind === 'round') return; P.kind = 'round'; P.lean = 0; } else { Object.assign(P, famStart(k)); P.name = FS.FAMS[k].label + ' ' + P.seed; }
+  up2(); const k = b.dataset.v; if (k === 'round') { if (P.kind === 'round') return; P.kind = 'round'; P.lean = 0; P.rel = 1; } else { Object.assign(P, famStart(k)); P.name = FS.FAMS[k].label + ' ' + P.seed; }
   P.touches = []; P.preset = null; P.variation = undefined; pushHistory(); syncUI(); change('all');
 }));
 // cross-sections at the foot, the middle and the top
@@ -1992,7 +2299,6 @@ $('#sel-t2').innerHTML = skinOpts('None'); $('#sel-t2').addEventListener('change
 $('#skinSwap').addEventListener('click', () => { up2(); const a = {}; for (const e of ['', 'gap', 'mm', 'char', 'stretch', 'var', 'lo', 'hi', 'fade', 'side', 'dir']) { a['t1' + e] = P['t2' + e]; a['t2' + e] = P['t1' + e]; } Object.assign(P, a); pushHistory(); syncUI(); change('t1'); });
 $('#skinSplit').addEventListener('click', () => { up2(); if (P.t2 === 'none') { const K = Object.keys(FS.SKINS).filter(k => k !== 'none' && k !== P.t1); Object.assign(P, skinStart('t2', K[Math.floor(rnd() * K.length)])); } const m = r01(j2(.35, .65)); P.t1lo = 0; P.t1hi = m; P.t2lo = m; P.t2hi = 1; P.t1fade = P.t2fade = .1; pushHistory(); syncUI(); change('t1'); });
 $('#skinRand').addEventListener('click', () => { up2(); randSkin(P); pushHistory(); syncUI(); change('t1'); });
-$('#ease').addEventListener('change', e => { up2(); P.ease = e.target.checked; change('mold'); pushHistory(); });
 function randSkin(f) {
   const K = Object.keys(FS.SKINS).filter(k => k !== 'none' && (k !== 'facets' || f.kind !== 'free' || ['stone', 'arp', 'cut', 'cairn'].includes(f.fam))), pick = () => K[Math.floor(rnd() * K.length)], s = Math.min(1.7, Math.max(.45, Math.sqrt(f.width * f.height) / 215)) * j2(.7, 1.4);
   for (const q of ['t1', 't2']) for (const e of ['', 'gap', 'mm', 'char', 'stretch', 'var', 'lo', 'hi', 'fade', 'side', 'dir']) f[q + e] = FS.DEF[q + e];
@@ -2037,10 +2343,16 @@ function syncTools() {
   document.querySelectorAll('#skins .chip').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === (F.t1 || 'none'))); $('#sel-t2').value = F.t2 || 'none';
   for (const q of ['t1', 't2']) { const off = !F[q] || F[q] === 'none'; $('#s2-' + q).hidden = off; $('#r2-' + q + 'dir').hidden = !F[q + 'side']; $('#r2-' + q + 'fade').hidden = !(F[q + 'lo'] > 0 || F[q + 'hi'] < 1); }
   $('#skinSwap').hidden = F.t2 === 'none' || !F.t2; for (const k of ['holeMm', 'holeTall', 'holeSoft', 'holeDir']) $('#r2-' + k).hidden = !F.holes; $('#r2-swayN').hidden = !F.sway; $('#r2-axisDir').hidden = !F.sway && !F.bend;
-  $('#ease').checked = P.ease !== false; $('#adaptRow').hidden = pierced; if (typeof HAND !== 'undefined') syncHand();
+  $('#adaptRow').hidden = pierced || !!P.rel; $('#relNote').hidden = !P.rel; if (typeof HAND !== 'undefined') syncHand();
 }
 // opening any saved design, old or new: whatever it does not mention goes back to its starting value
-function loadDesign(p) { return { ...P, ...formFrom({}), eng: undefined, kind: undefined, variation: undefined, preset: undefined, ...JSON.parse(JSON.stringify(p)) }; }
+function loadDesign(p) { return { ...P, ...formFrom({}), eng: undefined, kind: undefined, variation: undefined, preset: undefined, rel: undefined, ...JSON.parse(JSON.stringify(p)) }; }
+// a design saved before every form had to release: shown exactly as it was, and one press softens it
+function syncOld() {
+  const bad = !!an && !needAnalyze && !P.rel && an.lockPct > .05, n = $('#oldNote'); n.hidden = !bad; if (bad) $('#oldPct').textContent = an.lockPct < 1 ? an.lockPct.toFixed(1) + '%' : Math.round(an.lockPct) + '%';
+}
+$('#oldFix').addEventListener('click', () => { up2(); P.rel = 1; P.adapt = false; P.ease = true; $('#oldNote').hidden = true; pushHistory(); syncUI(); change('mold'); });
+const orderText = a => a.order ? `Take the parts off in this order: ${a.order.map(i => i + 1).join(', ')}.` : '';
 const goodDesign = p => !!p && Array.isArray(p.profile);
 const partsText = a => `${a.parts || a.seams.N} parts`;
 const partsLong = a => { const top = a.dirs ? a.dirs.filter(d => d[2] > .9).length : 0, x = [(a.hasTop || top) && 'a top cap', a.hasBot && 'a base part'].filter(Boolean), n = a.seams.N - top; return x.length ? `${n} side parts + ${x.join(' + ')}` : `${n} parts`; };
@@ -2226,7 +2538,7 @@ function fitCamera(force) {
 
 // ---------- update pipeline ----------
 let pending = false, analyzeTimer = 0;
-function change(what) { if (what !== 'all' && P.variation && ['opening','spareHeight','shrink','mold','plasterWall','draft','moldMax','moldParts','seamRotation','lampGlow'].indexOf(what) < 0) { P.name = P.name + ' (edited)'; P.variation = undefined; $('#name').value = P.name; } if (what === 'shrink') syncClay(); needAnalyze = true; if (!pending) { pending = true; requestAnimationFrame(rebuild); } clearTimeout(analyzeTimer); analyzeTimer = setTimeout(runAnalysis, 260); }
+function change(what) { $('#oldNote').hidden = true; if (is2() && !P.rel && what !== 'all' && an && !needAnalyze && an.lockPct <= .05) P.rel = 1; if (what !== 'all' && P.variation && ['opening','spareHeight','shrink','mold','plasterWall','draft','moldMax','moldParts','seamRotation','lampGlow'].indexOf(what) < 0) { P.name = P.name + ' (edited)'; P.variation = undefined; $('#name').value = P.name; } if (what === 'shrink') syncClay(); needAnalyze = true; if (!pending) { pending = true; requestAnimationFrame(rebuild); } clearTimeout(analyzeTimer); analyzeTimer = setTimeout(runAnalysis, 260); }
 function previewRes() { return [176, 190]; }
 const busy = t => { const b = $('#busy'); b.hidden = !t; if (t) b.textContent = t; };
 // many short line pieces as one mesh of thin sticks (parting lines of free forms)
@@ -2242,8 +2554,8 @@ function quick2() {
   ENG.call('quick', { p: P, n: 45000 }).then(({ f }) => { if (is2() && v > shownVer) { shownVer = v; form = f; showForm(null); updateDims(); updateOpening(); } }).catch(e => { if (v === ver) fail2(e); }).finally(() => { quickOn = false; if (quickNext) { quickNext = false; if (is2()) quick2(); } });
 }
 function full2() {
-  if (fullOn) { fullNext = true; return; } fullOn = true; const v = ver; busy('Finishing the surface, planning the mold…');
-  ENG.call('full', { p: P, n: 300000 }, 'main').then(r => { if (v !== ver || !is2()) return; shownVer = v; form = r.f; an = r.an; needAnalyze = false; busy(); showForm(an); updateDims(); updateMoldPanel(); updateOpening(); }).catch(e => { if (v === ver) fail2(e); }).finally(() => { fullOn = false; if (fullNext) { fullNext = false; if (is2()) full2(); } });
+  if (fullOn) { fullNext = true; ENG.drop('main', 'full'); return; } fullOn = true; const v = ver; busy(P.rel ? 'Softening what would catch in the mold…' : 'Finishing the surface, planning the mold…');
+  ENG.call('full', { p: P, n: 300000 }, 'main').then(r => { if (v !== ver || !is2()) return; shownVer = v; form = r.f; an = r.an; needAnalyze = false; busy(); showForm(an); updateDims(); updateMoldPanel(); updateOpening(); syncOld(); }).catch(e => { if (v === ver && e.message !== 'dropped') fail2(e); }).finally(() => { fullOn = false; if (fullNext) { fullNext = false; if (is2()) full2(); } });
 }
 function rebuild() {
   pending = false; if (!renderer) return; ver++;
@@ -2258,7 +2570,7 @@ function runAnalysis() {
   setTimeout(() => {
     if (is2()) return; if (v !== ver) { runAnalysis(); return; } const [nc, nr] = previewRes(); form = FC.buildForm(P, nc, nr);
     an = FC.analyze(form); needAnalyze = false; busy();
-    showForm(an); updateDims(); updateMoldPanel(); updateOpening();
+    showForm(an); updateDims(); updateMoldPanel(); updateOpening(); syncOld();
   }, 10);
 }
 function showForm(a) {
@@ -2350,7 +2662,7 @@ function updateMoldPanel() {
   $('#ptable tbody').innerHTML = an.table.map(t => `<tr class="${t.N === an.seams.N ? 'pick' : ''}"><td>${t.N}${t.N === an.seams.N ? ' ✓' : ''}</td><td>${t.lock < .05 ? 'none' : t.lock.toFixed(2) + '%'}</td><td><div class="bar"><i style="width:${Math.min(100, t.lock / mx * 100)}%"></i></div></td></tr>`).join('');
   const mi = FC.moldInfo(form, an), cyl = Math.PI * mi.Rc ** 2 * mi.Hm / 1e6, fv = FC.volume(FC.formMesh(form)) / 1e6, slurry = (cyl - fv) * 1.1;
   $('#plaster').innerHTML = `<span>Cottle (inside)</span><span>Ø${Math.round(mi.Rc * 2)} × ${Math.round(mi.Hm)} mm</span><span>Plaster</span><span>${(slurry * .926).toFixed(1)} kg</span><span>Water</span><span>${(slurry * .648).toFixed(1)} L</span><span>Slip to fill</span><span>${fv.toFixed(2)} L</span>`;
-  $('#adaptMsg').innerHTML = form.eng === 2 ? (an.before - an.lockPct > .05 ? `<div class="${an.lockPct > 1 ? 'warn' : 'ok'}">Undercuts eased from ${an.before.toFixed(2)}% to ${an.lockPct.toFixed(2)}% of the surface.</div>` : '') + (an.lockPct > .5 ? `<div class="warn">${an.lockPct.toFixed(2)}% of the surface would catch, shown red under Undercuts. ${an.branch ? 'Open the form a little, or lower its twist and wandering, and the plan tries again.' : 'Allow more parts, switch seams to “Follow the form”, or lower the relief.'}</div>` : '') : P.adapt ? (an.before > .05 ? `<div class="ok">Locked area ${an.before.toFixed(2)}% → ${an.lockPct.toFixed(2)}%. Up to ${an.added.toFixed(1)} mm of clay added.</div>` : `<p class="note">Nothing to fill: this form already releases.</p>`) : (an.lockPct > .05 ? `<div class="warn">${an.lockPct.toFixed(2)}% of the surface would lock with ${an.seams.N} parts. Add parts, switch seams to “Follow the form”, or fill undercuts.</div>` : '');
+  $('#adaptMsg').innerHTML = P.rel ? (an.lockPct > .05 ? `<div class="warn">${an.lockPct.toFixed(2)}% of the surface still catches. Lower the last slider you moved a little, or allow more parts.</div>` : `<div class="ok">Every part pulls straight off.${an.filled > 1000 ? ` The form was softened with ${an.filled > 1e5 ? (an.filled / 1e6).toFixed(1) + ' L' : Math.round(an.filled / 1000) + ' ml'} of added volume where it would have caught.` : an.before > .05 ? ` The surface was softened where ${an.before.toFixed(1)}% of it would have caught.` : ''}</div>`) : form.eng === 2 ? (an.before - an.lockPct > .05 ? `<div class="${an.lockPct > 1 ? 'warn' : 'ok'}">Undercuts eased from ${an.before.toFixed(2)}% to ${an.lockPct.toFixed(2)}% of the surface.</div>` : '') + (an.lockPct > .5 ? `<div class="warn">${an.lockPct.toFixed(2)}% of the surface would catch, shown red under Undercuts. ${an.branch ? 'Open the form a little, or lower its twist and wandering, and the plan tries again.' : 'Allow more parts, switch seams to “Follow the form”, or lower the relief.'}</div>` : '') : P.adapt ? (an.before > .05 ? `<div class="ok">Locked area ${an.before.toFixed(2)}% → ${an.lockPct.toFixed(2)}%. Up to ${an.added.toFixed(1)} mm of clay added.</div>` : `<p class="note">Nothing to fill: this form already releases.</p>`) : (an.lockPct > .05 ? `<div class="warn">${an.lockPct.toFixed(2)}% of the surface would lock with ${an.seams.N} parts. Add parts, switch seams to “Follow the form”, or fill undercuts.</div>` : '');
   applyLook();
 }
 
@@ -2437,7 +2749,7 @@ $('#export').addEventListener('click', async () => {
     if ($('#exMold').checked) { const q = job ? job.pieces : FC.moldPieces(f, a, Math.ceil(nc / a.seams.N) + 4, 1); q.forEach((pc, k) => files[`${base}-mold-part-${k + 1}-of-${q.length}${/cap|base/.test(pc.name) ? '-' + pc.name.replace(' ', '-') : ''}.stl`] = FC.stl(pc, 'mold part ' + (k + 1))); }
     const k = f.k, info = { design: P.name, units: 'mm', shrinkage_percent: P.shrink, fired_height_mm: P.height, print_height_with_spare_mm: +(f.H + f.spareH).toFixed(1), hole_after_firing_mm: +(f.spareR * 2 * (1 - P.shrink / 100)).toFixed(1), mold_parts: a.parts || a.seams.N, locked_area_percent: +a.lockPct.toFixed(3), seam_style: P.seamMode, triangles_positive: m.indices.length / 3 };
     if ($('#exJson').checked) files[`${base}-settings.json`] = fflate.strToU8(JSON.stringify({ formcast: 2, params: P, summary: info }, null, 2));
-    files['README.txt'] = fflate.strToU8(`Formcast export: ${P.name}\nClay: ${clayOf().name} (${P.finish === 'glazed' ? 'clear glaze' : 'biscuit'}), ${P.shrink}% total shrinkage\n\nAll files in millimetres, Z up. The positive is scaled up by ${P.shrink}% shrinkage, so it fires to ${P.height} mm tall.\nThe cylinder under the form is the pour spare. It becomes the Ø${info.hole_after_firing_mm} mm opening after firing.\n${P.seamMarks !== false ? 'The small raised ridges on the pour spare mark where each parting line starts: build the clay bed up to the tip of each ridge, then follow the line up the form (see the mold-lines picture).\n' : ''}Mold: ${partsLong(a)}, ${a.branch || P.seamMode === 'curved' ? 'parting lines follow the form' : 'straight vertical seams'}, ${a.lockPct < .05 ? 'no undercuts found' : a.lockPct.toFixed(2) + '% of the surface locks'}.\nMold part files are optional: printable plaster-mold shapes, or a reference for where to put your clay bed.\n${$('#exPics').checked ? 'Pictures: *-mold-lines.png (top view and two side views, parting lines in green, parts numbered), *-white-porcelain.png and *-black-stoneware.png (biscuit renders).\n' : ''}`);
+    files['README.txt'] = fflate.strToU8(`Formcast export: ${P.name}\nClay: ${clayOf().name} (${P.finish === 'glazed' ? 'clear glaze' : 'biscuit'}), ${P.shrink}% total shrinkage\n\nAll files in millimetres, Z up. The positive is scaled up by ${P.shrink}% shrinkage, so it fires to ${P.height} mm tall.\nThe cylinder under the form is the pour spare. It becomes the Ø${info.hole_after_firing_mm} mm opening after firing.\n${P.seamMarks !== false ? 'The small raised ridges on the pour spare mark where each parting line starts: build the clay bed up to the tip of each ridge, then follow the line up the form (see the mold-lines picture).\n' : ''}Mold: ${partsLong(a)}, ${a.branch || P.seamMode === 'curved' ? 'parting lines follow the form' : 'straight vertical seams'}, ${a.lockPct < .05 ? 'no undercuts found' : a.lockPct.toFixed(2) + '% of the surface locks'}.\n${orderText(a) ? orderText(a) + '\n' : ''}Mold part files are optional: printable plaster-mold shapes, or a reference for where to put your clay bed.\n${$('#exPics').checked ? 'Pictures: *-mold-lines.png (top view and two side views, parting lines in green, parts numbered), *-white-porcelain.png and *-black-stoneware.png (biscuit renders).\n' : ''}`);
     if (!Object.keys(files).length) throw { message: 'Choose at least one file.' };
     if ($('#exPics').checked) { msg.innerHTML = '<p class="note">Rendering pictures…</p>'; await new Promise(r => setTimeout(r, 20)); Object.assign(files, await exportPictures(f, a, m, base)); applyLook(); }
     const zip = fflate.zipSync(files, { level: Object.values(files).reduce((t, f) => t + f.length, 0) > 8e7 ? 2 : 6 });

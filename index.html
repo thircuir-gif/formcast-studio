@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Formcast Studio</title>
-<meta name="claude:search" content="A studio for abstract ceramic sculptures and lamps. Choose among 15 form families, from turned vessels to scholar stones, knots, corals and stacked rocks, dress them with 20 surface patterns, and work single spots by hand with pressing, pulling, cutting and piercing tools. It plans the plaster molds, estimates print weight and cost, and exports files for 3D printing and slip casting in porcelain or stoneware.">
+<meta name="claude:search" content="A studio for abstract ceramic sculptures and lamps. Choose among 17 form families, from turned vessels to scholar stones, knots, corals, shells, clouds and stacked rocks, dress them with 23 surface patterns, and work single spots by hand with pressing, pulling, cutting and piercing tools. It plans the plaster molds, estimates print weight and cost, and exports files for 3D printing and slip casting in porcelain or stoneware.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Cpath%20d%3D%22M26%206%20H38%20C38%2012%2037%2015%2040%2019%20C47%2026%2052%2032%2051%2041%20C50%2050%2043%2055%2032%2055%20C21%2055%2014%2050%2013%2041%20C12%2032%2017%2026%2024%2019%20C27%2015%2026%2012%2026%206%20Z%22%20fill%3D%22%232f7d69%22/%3E%3Crect%20x%3D%2227%22%20y%3D%2256%22%20width%3D%2210%22%20height%3D%225%22%20rx%3D%221.2%22%20fill%3D%22%231f1d1a%22/%3E%3C/svg%3E">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1149,11 +1149,11 @@ const isPierced = p => (p.holes > 0) || touchesOf(p).some(t => t.t === 'pierce')
 const VIAF = new Set(), isFree = p => p.kind === 'free' || isPierced(p) || !!p.rel && VIAF.has(lvKey(p)); // a bent turned form whose own overhangs would catch is built as a free form
 
 const DEF = {
-  eng: 2, kind: 'round', fam: 'stone', fN: 3, fThick: 0.5, fSpread: 0.5, fBlend: 0.5, fVar: 0.4, fTwist: 0, wander: 0.15,
+  eng: 2, kind: 'round', fam: 'stone', fN: 3, fThick: 0.5, fSpread: 0.5, fBlend: 0.5, fVar: 0.4, fTwist: 0, fTaper: 0, wander: 0.15,
   holes: 0, holeMm: 50, holeTall: 1.2, holeSoft: 18, holeDir: 0,
   secA: 'circle', secM: 'circle', secB: 'circle', secAmt: 1, bend: 0, sway: 0, swayN: 1, axisDir: 0,
-  t1: 'none', t1gap: 12, t1mm: 1.5, t1char: 0.5, t1stretch: 1, t1var: 0.5, t1lo: 0, t1hi: 1, t1fade: 0.12, t1side: 0, t1dir: 0,
-  t2: 'none', t2gap: 12, t2mm: 1, t2char: 0.5, t2stretch: 1, t2var: 0.5, t2lo: 0, t2hi: 1, t2fade: 0.12, t2side: 0, t2dir: 0,
+  t1: 'none', t1gap: 12, t1mm: 1.5, t1char: 0.5, t1stretch: 1, t1var: 0.5, t1lo: 0, t1hi: 1, t1fade: 0.12, t1side: 0, t1dir: 0, t1calm: 0,
+  t2: 'none', t2gap: 12, t2mm: 1, t2char: 0.5, t2stretch: 1, t2var: 0.5, t2lo: 0, t2hi: 1, t2fade: 0.12, t2side: 0, t2dir: 0, t2calm: 0,
   grainMm: 0, ease: true, touches: [],
 };
 
@@ -1189,9 +1189,9 @@ function scatterC(W, g, seed, sz) { const k = W.key + '|' + [g, seed, sz].join()
 const SKINS = {
   none: ['Perfectly smooth', ''],
   ripples: ['Wind ripples', 'Flow', 13, 1.6, .5, 'round', 'sharp'], labyrinth: ['Labyrinth', 'Flow', 13, 2, .5, 'walls', 'islands'], combed: ['Combed lines', 'Flow', 6, 1.1, .4, 'round', 'fine cuts'], veins: ['Veins', 'Flow', 24, 1.6, .5, 'thick', 'thin'], crumple: ['Crumpled', 'Flow', 34, 3, .6, 'soft', 'crisp'],
-  hammered: ['Hammered', 'Tool', 17, 1.4, .6, 'soft', 'crisp'], gouges: ['Carved gouges', 'Tool', 11, 1.6, .7, 'soft', 'crisp'], facets: ['Cut facets', 'Tool', 30, 3, .5, 'crisp', 'crisp'], throwing: ['Throwing rings', 'Tool', 9, 1, .4, 'round', 'grooved'], woven: ['Woven', 'Tool', 15, 2, .4, 'flat', 'round'], pleats: ['Knife pleats', 'Tool', 15, 2.4, .6, 'soft', 'crisp'],
-  erosion: ['Erosion', 'Stone', 38, 5, .5, 'worn', 'rugged'], strata: ['Rock layers', 'Stone', 15, 2.6, .6, 'worn', 'ledges'], bark: ['Bark', 'Stone', 13, 2.6, .5, 'wide cracks', 'fine cracks'], crackle: ['Dried mud', 'Stone', 24, 1.6, .6, 'wide cracks', 'fine cracks'], craters: ['Craters', 'Stone', 20, 2.6, .5, 'shallow', 'deep'],
-  pebbles: ['Pebbles', 'Living', 12, 2.6, .3, 'flat', 'domed'], bubbles: ['Bubbles', 'Living', 26, 5, .5, 'soft', 'round'], scales: ['Scales', 'Living', 19, 2.2, .4, 'round', 'pointed'], spikes: ['Urchin', 'Living', 13, 6, .6, 'blunt', 'sharp'],
+  hammered: ['Hammered', 'Tool', 17, 1.4, .6, 'soft', 'crisp'], gouges: ['Carved gouges', 'Tool', 11, 1.6, .7, 'soft', 'crisp'], facets: ['Cut facets', 'Tool', 30, 3, .5, 'crisp', 'crisp'], throwing: ['Throwing rings', 'Tool', 9, 1, .4, 'round', 'grooved'], basket: ['Basket weave', 'Tool', 15, 2.6, .5, 'flat', 'round'], woven: ['Woven', 'Tool', 15, 2, .4, 'flat', 'round'], pleats: ['Knife pleats', 'Tool', 15, 2.4, .6, 'soft', 'crisp'],
+  erosion: ['Erosion', 'Stone', 38, 5, .5, 'worn', 'rugged'], strata: ['Rock layers', 'Stone', 15, 2.6, .6, 'worn', 'ledges'], bark: ['Bark', 'Stone', 13, 2.6, .5, 'wide cracks', 'fine cracks'], cracks: ['Branching cracks', 'Stone', 26, 2, .5, 'wide cracks', 'fine cracks'], crackle: ['Dried mud', 'Stone', 24, 1.6, .6, 'wide cracks', 'fine cracks'], craters: ['Craters', 'Stone', 20, 2.6, .5, 'shallow', 'deep'],
+  pebbles: ['Pebbles', 'Living', 12, 2.6, .3, 'flat', 'domed'], bubbles: ['Bubbles', 'Living', 26, 5, .5, 'soft', 'round'], scales: ['Scales', 'Living', 19, 2.2, .4, 'round', 'pointed'], rows: ['Urchin rows', 'Living', 12, 4, .5, 'round', 'pointed'], spikes: ['Spikes', 'Living', 13, 6, .6, 'blunt', 'sharp'],
 };
 function pattern(T, o, C) { // o: g size, mm height, c shape, v irregular, st stretch, seed
   const { g, mm, c, v, st, seed } = o, q = [0, 0, 0], W = C.W; if (!SKINS[T] || T === 'none' || !(Math.abs(mm) > 0)) return null;
@@ -1218,14 +1218,60 @@ function pattern(T, o, C) { // o: g size, mm height, c shape, v irregular, st st
     case 'bubbles': { const s = scatterC(W, g * 0.42, seed, 1 / st); return (x, y, z) => { let h = 0; s.each(x, y, z, g * 0.62, (d2, e) => { const a = g * (0.6 - 0.42 * Math.pow(s.rnd(e, 0), 0.35 + 0.9 * v) * (0.35 + 0.65 * v)), t = 1 - d2 / (a * a); if (t <= 0) return; const H = a / (0.6 * g) * lerp(t * t * (1.5 - 0.5 * t), Math.sqrt(t), c); if (H > 0) h = smax(h, H, 0.1); }); return mm * (h - 0.25); }; }
     case 'scales': { const s = S(); return (x, y, z) => { let h = 0; s.each(x, y, z, g * 1.25, (d2, e, dx, dy, dz) => { const lat = Math.sqrt(Math.max(0, d2 - dz * dz)) / (g * 0.68), t = (dz / g + 0.62) / 1.35; if (t <= 0 || t >= 1) return; const hw = Math.pow(Math.min(1, t * 2.4), 0.5 + 0.7 * c) * (0.86 + 0.2 * v * (s.rnd(e, 1) - 0.5)); if (lat >= hw) return; const m = Math.min(hw - lat, t * 1.3), H = (0.02 + 0.98 * Math.pow(1 - t, 0.8)) * (0.72 + 0.28 * (1 - lat * lat)) * sstep(0, 0.16, m) * (1 + 0.3 * v * (s.rnd(e, 0) - 0.5)); if (H > h) h = H; }); return mm * (h - 0.3); }; }
     case 'spikes': { const s = S(), e1 = 1 + 1.7 * c; return (x, y, z) => { s.q(x, y, z, q); const e = q[0] + q[1] > 0 ? (q[1] - q[0]) / (q[0] + q[1]) : 0; return mm * (1 - v * 0.45 + v * 0.8 * s.rnd(Math.max(0, q[2]), 0)) * (0.4 * e * e * (2 - e) + 0.6 * Math.pow(e, e1)); }; }
+    // a sea urchin: five wide and five narrow bands of beads from pole to pole, largest at the middle, fine grains between them
+    case 'rows': { const R = C.R, H2 = C.H / 2, dg = g / R, SEC = TAU / 5, m = Math.max(2, Math.round(0.56 * SEC / (dg * 1.12))), K = []; for (let j = 0; j < m; j++) { const f = m < 2 ? 0 : -0.28 + 0.56 * j / (m - 1), e = Math.abs(2 * j / (m - 1) - 1); K.push([f, (m > 3 ? lerp(0.62, 1, Math.abs(((j * 2 + 1) % 4) - 2)) : 1) * (0.82 + 0.18 * e), 1.12 * dg * st, (j & 1) * 0.5]); } K.push([0.425, 0.55, 0.62 * dg * st, 0], [-0.425, 0.55, 0.62 * dg * st, 0.5]);
+      const e1 = 1 + 1.5 * c; return (x, y, z) => { const rl = hyp(x, y) / R, ph = Math.atan2(rl, (z - H2) / H2), sp = Math.sin(ph), fade = sstep(1.7, 3.4, g * sp) * (z > H2 ? sstep(0.2, 0.27, rl) : 1), ring = z > H2 ? 0.3 * Math.exp(-(((rl - 0.17) / 0.028) ** 2)) : 0; if (fade <= 0) return mm * ring;
+        const t = Math.log(Math.tan(clamp(ph, 0.02, 3.12) / 2)), a = Math.atan2(y, x) / SEC + 5, sec = Math.floor(a), f = a - sec - 0.5; let h = 0, near = 9;
+        for (const [fc, sz, dt, o] of K) { const dx = (f - fc) * SEC, w = 0.5 * dg * sz; if (Math.abs(dx) > w * 1.5) continue; const u = t / dt + o, k = Math.floor(u); for (let i = k - 1; i <= k + 1; i++) { const q = hf(hash4(i, sec % 5 * 31 + Math.round(fc * 100), 3, seed)), s1 = 1 - 0.55 * v * q, d = hyp(dx + 0.12 * v * dg * (q - 0.5), (u - i - 0.5 + 0.25 * v * (q - 0.5)) * dt) / (w * s1); if (d < near) near = d; if (d >= 1) continue; h = Math.max(h, s1 * sz * (0.42 * (1 - d * d) ** 2 * (1 + d * d) + 0.58 * Math.pow(1 - sstep(0, 1, d * 1.15), e1))); } }
+        const cg = 0.34 * dg, ga = f * SEC / cg, gi = Math.floor(ga), gb = t / cg + (gi & 1) * 0.5, gj = Math.floor(gb), q = hf(hash4(gi, gj, sec % 5, seed + 5)), gd = hyp(ga - gi - 0.5, gb - gj - 0.5) / (0.34 + 0.12 * q); if (gd < 1) h = Math.max(h, 0.17 * (0.6 + 0.6 * q) * (1 - gd * gd) ** 1.5 * sstep(1, 1.25, near));
+        const gr = 0.1 * Math.exp(-(((0.5 - Math.abs(f)) * SEC / (dg * 0.13)) ** 2)) + 0.07 * Math.exp(-((f * SEC / (dg * 0.12)) ** 2)); return mm * ((h - gr * (near > 1 ? 1 : near) - 0.12) * fade * lerp(0.35, 1, sp) + ring); }; }
+    case 'cracks': return crackNet(o, C);
+    case 'basket': return basketWeave(o, C);
   }
   return null;
 }
+// cracks that begin at one spot, run on, branch at steep angles and thin out: small plates near the start, large ones and bare skin far away
+const NETS = new Map();
+function crackNet({ g, mm, c, v, st, seed, dir }, C) {
+  const W = C.W, key = W.key + [g, v, st, seed, dir].join(), hit = NETS.get(key); let N = hit;
+  if (!N) {
+    const near = scatterC(W, Math.max(1.2, Math.min(g * 0.16, Math.sqrt(W.area) / 40)), seed + 70, 1), r = rng(seed * 13 + 5), q = [0, 0, 0], step = g * 0.16, cs = g * 0.6, S = [], grid = new Map(), kk = (a, b, d) => (a + 500) * 1000003 + (b + 500) * 1009 + d + 500, H = C.H;
+    const cell = (p, cb) => { const a = Math.floor(p[0] / cs), b = Math.floor(p[1] / cs), d = Math.floor(p[2] / cs); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) { const l = grid.get(kk(a + i, b + j, d + k)); if (l) for (const e of l) cb(e); } };
+    const onto = p => { near.q(p[0], p[1], p[2], q); const e = q[2]; if (e < 0) return null; const t = near.T[e] * 3, n = [W.N[t], W.N[t + 1], W.N[t + 2]], d = (p[0] - near.X[e]) * n[0] + (p[1] - near.Y[e]) * n[1] + (p[2] - near.Z[e]) * n[2]; return { p: [p[0] - n[0] * d, p[1] - n[1] * d, p[2] - n[2] * d], n }; };
+    const flat = (d, n) => { const k = d[0] * n[0] + d[1] * n[1] + d[2] * n[2]; return unit3([d[0] - n[0] * k, d[1] - n[1] * k, d[2] - n[2] * k]); }, turn = (d, n, a) => { const b = [n[1] * d[2] - n[2] * d[1], n[2] * d[0] - n[0] * d[2], n[0] * d[1] - n[1] * d[0]], co = Math.cos(a), si = Math.sin(a); return [d[0] * co + b[0] * si, d[1] * co + b[1] * si, d[2] * co + b[2] * si]; };
+    let id = 0; const run = (at, d, len, w, own) => { const me = ++id, L = [at], ws = []; let p = at, h = flat(d, at.n), go = 0, bend = 0, w0 = w, kink = r() < 0.5 ? -1 : 1; const T = []; while (go < len) { bend = bend * 0.6 + (0.1 + 0.3 * v) * (r() - 0.5); h = turn(h, p.n, bend); if (r() < 0.1 + 0.08 * v) { kink = -kink; h = turn(h, p.n, kink * (0.25 + 0.4 * r())); } if (st !== 1) h = flat([h[0], h[1], h[2] * (1 + 0.12 * (st - 1))], p.n); const nx = onto([p.p[0] + h[0] * step, p.p[1] + h[1] * step, p.p[2] + h[2] * step]); if (!nx || nx.p[2] < H * 0.03) break; h = flat(h, nx.n); let stop = null; if (go > (own ? step * 1.5 : g * 1.3)) cell(nx.p, e => { if (e.id === me && go - e.s < g * 1.5 || (e.id === own && go < g * 0.6)) return; const D = hyp(nx.p[0] - e.b[0], nx.p[1] - e.b[1], nx.p[2] - e.b[2]); if (D < step * 0.95 && (!stop || D < stop[0])) stop = [D, e]; }); T.push([p.p, stop ? stop[1].b : nx.p, go, nx.n, h]); go += step; L.push(nx); if (stop) { len = go * 2.5; break; } p = nx; }
+      const out = []; for (const [a, b, s, n, hh] of T) { const e = { a, b, id: me, w: w0 * (0.35 + 0.65 * Math.pow(Math.max(0, 1 - s / len), 0.6)) * (0.85 + 0.3 * r()), w2: 0, n, h: hh, s }; if (S.length > 5000) break; S.push(e); out.push(e); const k = kk(Math.floor(b[0] / cs), Math.floor(b[1] / cs), Math.floor(b[2] / cs)); (grid.get(k) || grid.set(k, []).get(k)).push(e); } out.id = me; return out; };
+    // the first spot: somewhere on the upper side, off the middle
+    let o0 = null, best = -1e9; const a0 = dir + (r() - 0.5) * 0.5, zz = H * (0.55 + 0.18 * r()); for (let e = 0; e < near.n; e++) { const s = (near.X[e] * Math.cos(a0) + near.Y[e] * Math.sin(a0)) - 1.4 * Math.abs(near.Z[e] - zz); if (s > best) { best = s; o0 = e; } } if (o0 === null) return null; const O = onto([near.X[o0], near.Y[o0], near.Z[o0]]), D0 = flat([r() - 0.5, r() - 0.5, r() - 0.5], O.n), reach = Math.sqrt(W.area) * 0.62, far = e => hyp(e.b[0] - O.p[0], e.b[1] - O.p[1], e.b[2] - O.p[2]) / reach;
+    const M = 4 + (r() < 0.5 ? 1 : 0); let L = []; for (let i = 0; i < M; i++) L.push(run(O, turn(D0, O.n, (i + 0.5 * (r() - 0.5)) / M * TAU), reach * (0.55 + 0.75 * r()), 1, 0));
+    for (let lv = 1; lv <= 3; lv++) { const nw = []; for (const l of L) { let nx = g * (0.35 + 0.5 * r()), sd = r() < 0.5 ? -1 : 1; for (const e of l) { if (e.s < nx) continue; const f = far(e); nx = e.s + g * (0.55 + 0.9 * r() + 1.6 * f) * (lv > 1 ? 1.25 : 1); sd = r() < 0.75 ? -sd : sd; if (r() < f * (0.35 + 0.35 * lv)) continue; const at = onto(e.b); if (at) nw.push(run(at, turn(flat(e.h, at.n), at.n, sd * (1.05 + 0.6 * r())), g * (lv === 1 ? 2 + 3.2 * r() : 1 + 1.6 * r()) * (1.15 - 0.6 * Math.min(1, f)), 0.78 ** lv, e.id)); } } L = nw; }
+    N = { S }; NETS.set(key, N); if (NETS.size > 8) NETS.delete(NETS.keys().next().value);
+  }
+  const S = N.S, w = g * (0.035 + 0.1 * (1 - c)), cs = Math.max(g * 0.3, w * 2.6), G = new Map(), kk = (a, b, d) => (a + 500) * 1000003 + (b + 500) * 1009 + d + 500; S.forEach((e, i) => { const lo = [0, 1, 2].map(k => Math.floor((Math.min(e.a[k], e.b[k]) - w * 2.6) / cs)), hi = [0, 1, 2].map(k => Math.floor((Math.max(e.a[k], e.b[k]) + w * 2.6) / cs)); for (let a = lo[0]; a <= hi[0]; a++) for (let b = lo[1]; b <= hi[1]; b++) for (let d = lo[2]; d <= hi[2]; d++) { const k = kk(a, b, d), l = G.get(k); if (l) l.push(i); else G.set(k, [i]); } });
+  return (x, y, z) => { const l = G.get(kk(Math.floor(x / cs), Math.floor(y / cs), Math.floor(z / cs))); if (!l) return 0; let m = 0, lip = 0; for (const i of l) { const { a, b, w: ww } = S[i], ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], t = clamp(((x - a[0]) * ux + (y - a[1]) * uy + (z - a[2]) * uz) / (ux * ux + uy * uy + uz * uz || 1), 0, 1), d = hyp(x - a[0] - t * ux, y - a[1] - t * uy, z - a[2] - t * uz) / (w * (0.35 + 0.65 * ww)), k = Math.pow(ww, 0.7); if (d < 1) m = Math.max(m, k * (1 - d * d) ** 1.5); if (d < 2.5) lip = Math.max(lip, k * sstep(2.5, 1.2, d)); } return mm * (0.14 * lip - 1.14 * m); };
+}
+// a basket the way it is made: a small crossed start on the crown, a rope around it, then stakes that double as the wall widens
+const PROF = new Map();
+function profileOf(C) {
+  const k = C.W.key; let v = PROF.get(k); if (v) return v; const n = 72, A = Array.from({ length: n }, () => [0, 0, 0]), q = [0, 0, 0], H2 = C.H / 2; let top = 0;
+  for (let i = 0; i < C.W.n; i++) { C.W.pt(i, q); if (q[2] < 0.5) continue; const r = hyp(q[0], q[1]), b = A[Math.min(n - 1, Math.floor(Math.atan2(r / C.R, (q[2] - H2) / H2) / Math.PI * n))]; b[0] += r; b[1] += q[2]; b[2]++; top = Math.max(top, q[2]); }
+  const L = [[0, top, 0]]; for (const b of A) if (b[2]) { const p = [b[0] / b[2], b[1] / b[2]], a = L[L.length - 1], d = hyp(p[0] - a[0], p[1] - a[1]); if (d > 1) L.push([p[0], p[1], a[2] + d]); }
+  const at = (r, z) => { let m = 1e9, s = 0; for (let i = 1; i < L.length; i++) { const a = L[i - 1], b = L[i], u = b[0] - a[0], w = b[1] - a[1], t = clamp(((r - a[0]) * u + (z - a[1]) * w) / (u * u + w * w), 0, 1), d = (r - a[0] - t * u) ** 2 + (z - a[1] - t * w) ** 2; if (d < m) { m = d; s = a[2] + t * (b[2] - a[2]); } } return s; }, rad = s => { for (let i = 1; i < L.length; i++) if (L[i][2] >= s) return lerp(L[i - 1][0], L[i][0], (s - L[i - 1][2]) / (L[i][2] - L[i - 1][2])); return L[L.length - 1][0]; };
+  v = { at, rad }; PROF.set(k, v); if (PROF.size > 8) PROF.delete(PROF.keys().next().value); return v;
+}
+function basketWeave({ g, mm, c, v, st, seed }, C) {
+  const P = profileOf(C), e = 0.4 + 0.45 * c, pr = f => { const u = 1 - (2 * f - 1) ** 2; return u <= 0 ? 0 : Math.pow(u, e); }, h = g * 0.62 * st, nM = Math.max(8, Math.round(TAU * C.R * 0.95 / g / 8) * 8), rs = Math.max(g * 2.1, C.R * 0.24), rr = g * 0.36, s0 = rs + rr, RW = []; for (let i = 0; i < 400; i++) { const q = P.rad(s0 + (i + 0.5) * h); RW.push(nM / 2 ** clamp(Math.round(Math.log2(C.R * 0.95 / Math.max(1, q))), 0, 3)); } const L = g * 3.5;
+  const strip = f => pr(clamp((f - 0.5) / 0.86 + 0.5, 0, 1));
+  return (x, y, z) => { const rl = hyp(x, y), s = P.at(rl, z) + 0.22 * g * v * vnoise(x / L, y / L, z / L, seed), th = Math.atan2(y, x); let H;
+    if (s < rs + rr) { const u = x / (g * 0.72) + 0.16 * v * vnoise(x / L, y / L, 1, seed + 1) + 100, w = y / (g * 0.72) + 100, iu = Math.floor(u), iw = Math.floor(w), o = Math.cos(Math.PI * (u - iu - 0.5)) , o2 = Math.cos(Math.PI * (w - iw - 0.5)), k = (iu + iw) & 1 ? 1 : -1; H = Math.max(strip(u - iu) * (0.55 + 0.42 * k * o2), strip(w - iw) * (0.55 - 0.42 * k * o)) * sstep(rs + rr * 0.1, rs - rr * 1.3, s); const d = (s - rs) / rr; if (Math.abs(d) < 1) { const n = Math.max(8, Math.round(TAU * rs / (g * 0.62))); H = Math.max(H, Math.pow(1 - d * d, 0.6) * (0.78 + 0.27 * Math.cos(th * n + d * 1.5))); } return mm * (H - 0.5); }
+    const b = (s - s0) / h, ib = Math.min(398, Math.floor(b)), n = RW[ib], a = th / TAU * n + 0.18 * v * vnoise(x / L, y / L, z / L, seed + 2) + 1000, ia = Math.floor(a), fa = a - ia, fb = b - Math.floor(b), w = Math.cos(Math.PI * (fa - 0.5)) * ((ia + ib) & 1 ? 1 : -1), sw = 1 - 0.3 * v * hf(hash4(ib, 1, 1, seed)), cut = (RW[ib + 1] !== n ? sstep(1, 0.8, fb) : 1) * (ib && RW[ib - 1] !== n ? sstep(0, 0.2, fb) : 1), nb = n / TAU, W1 = Math.cos(Math.PI * (fa - 0.5));
+    const V = pr(clamp((fa - 0.5) / 0.6 + 0.5, 0, 1)) * (0.62 - 0.3 * w) * cut, F = pr(clamp((fb - 0.5) / 0.96 + 0.5, 0, 1)) * (0.52 + 0.48 * w) * sw; return mm * (smax(V, F, 0.08) - 0.5); };
+}
 // a layer with its limits: from / to a height, and one side of the piece
 function layer(p, q, C, salt) {
-  const f = pattern(p[q], { g: Math.max(2, p[q + 'gap']), mm: p[q + 'mm'], c: clamp(p[q + 'char'], 0, 1), v: clamp(p[q + 'var'], 0, 1), st: clamp(p[q + 'stretch'], 0.3, 4), seed: (p.seed || 1) * 3 + salt }, C); if (!f) return null;
-  const lo = p[q + 'lo'], hi = p[q + 'hi'], fd = Math.max(0.02, p[q + 'fade']), sd = p[q + 'side'] || 0, a = (p[q + 'dir'] || 0) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), H = p.height; if (lo <= 0 && hi >= 1 && !sd) return f;
-  return (x, y, z, nx, ny, nz) => { const h = z / H; let w = (lo <= 0 ? 1 : sstep(lo - fd, lo + fd, h)) * (hi >= 1 ? 1 : 1 - sstep(hi - fd, hi + fd, h)); if (sd) { const c = (x * ca + y * sa) / Math.max(8, C.R) + 0.18 * vnoise(x / 40, y / 40, z / 40, salt); w *= lerp(1, sstep(-0.32, 0.38, c + (0.5 - sd) * 0.6), Math.min(1, sd * 2)); } return w > 0.002 ? w * f(x, y, z, nx, ny, nz) : 0; };
+  const f = pattern(p[q], { g: Math.max(2, p[q + 'gap']), mm: p[q + 'mm'], c: clamp(p[q + 'char'], 0, 1), v: clamp(p[q + 'var'], 0, 1), st: clamp(p[q + 'stretch'], 0.3, 4), dir: (p[q + 'dir'] || 0) * Math.PI / 180, seed: (p.seed || 1) * 3 + salt }, C); if (!f) return null;
+  const Rq = rng((p.seed || 1) * 5 + salt), Qw = Array.from({ length: 5 }, () => { const z = 1.6 * Rq() - 0.8, t = Rq() * TAU, s = Math.sqrt(1 - z * z), k = 1.5 + 1.1 * Rq(); return [s * Math.cos(t) * k, s * Math.sin(t) * k, z * k, Rq() * TAU]; }), lo = p[q + 'lo'], hi = p[q + 'hi'], fd = Math.max(0.02, p[q + 'fade']), sd = p[q + 'side'] || 0, cm = p[q + 'calm'] || 0, Lc = Math.max(12, C.R * 0.95), a = (p[q + 'dir'] || 0) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), H = p.height; if (lo <= 0 && hi >= 1 && !sd && !cm) return f;
+  return (x, y, z, nx, ny, nz) => { const h = z / H; let w = (lo <= 0 ? 1 : sstep(lo - fd, lo + fd, h)) * (hi >= 1 ? 1 : 1 - sstep(hi - fd, hi + fd, h)); if (sd) { const c = (x * ca + y * sa) / Math.max(8, C.R) + 0.18 * vnoise(x / 40, y / 40, z / 40, salt); w *= lerp(1, sstep(-0.32, 0.38, c + (0.5 - sd) * 0.6), Math.min(1, sd * 2)); } if (cm) { let n = 0; for (const [a, b, c, d] of Qw) n += Math.cos((a * x + b * y + c * z) / Lc + d); w *= lerp(1, 0.04 + 0.96 * sstep(-0.75, 0.85, n * 0.55 + 0.45 - 0.5 * cm), Math.min(1, cm * 1.5)); } return w > 0.002 ? w * f(x, y, z, nx, ny, nz) : 0; };
 }
 function skinOf(p, C) {
   const A = layer(p, 't1', C, 11), B = layer(p, 't2', C, 23), g = p.grainMm || 0, sd = (p.seed || 1) * 31; if (!A && !B && !g) return null;
@@ -1367,6 +1413,8 @@ const FAMS = {
   ring: { label: 'Standing rings', n: ['Rings', 1, 4], thick: 'Thickness', spread: 'Warp', blend: 'Joint' },
   knot: { label: 'Knot', n: ['Loops', 2, 7], thick: 'Thickness', spread: 'Openness', blend: 'Joint' },
   shell: { label: 'Spiral shell', n: ['Whorls', 2, 7], thick: 'Whorl size', spread: 'Slenderness', blend: 'Crease' },
+  fan: { label: 'Fan shell', n: ['Ribs', 5, 30], thick: 'Fullness', spread: 'Rib depth', blend: 'Rib rounding' },
+  cloud: { label: 'Cloud', n: ['Billows', 3, 12], thick: 'Billow size', spread: 'Height of the towers', blend: 'Softness' },
   spine: { label: 'Vertebrae', n: ['Vertebrae', 2, 9], thick: 'Core', spread: 'Wings', blend: 'Softness' },
   cage: { label: 'Open cage', n: ['Columns', 2, 6], thick: 'Thickness', spread: 'Belly', blend: 'Softness' },
   coral: { label: 'Branching', n: ['Tips', 3, 16], thick: 'Thickness', spread: 'Spread', blend: 'Softness' },
@@ -1442,7 +1490,25 @@ const BODY = {
     const n = Math.round(p.fN), s = Math.min(R, H * 0.5), T = s * (0.13 + 0.26 * p.fThick) * (n > 4 ? 0.8 : 1), k = T * (0.6 + 2.2 * p.fBlend), F = [], e = 1.15 - 0.55 * p.fSpread; for (let i = 0; i < n; i++) { const a = i / n * TAU + p.fVar * 0.5 * (r() - 0.5), bz = 0.5 + 0.22 * p.fVar * (r() - 0.5), tt = 1 + 0.5 * p.fVar * (r() - 0.5); F.push(tube(u => { const v = Math.pow(u, Math.log(0.5) / Math.log(bz)), q = (R - T) * Math.pow(Math.sin(Math.PI * clamp(v, 0, 1)), e); return [Math.cos(a) * q, Math.sin(a) * q, T * 0.5 + u * (H - T * 1.7), T * tt * (1 + 0.25 * Math.cos(TAU * u))]; }, 40, false, k * 0.5)); }
     return (x, y, z) => { let d = FAR; for (const f of F) { const v = f(x, y, z, Math.min(d, 1e3) + k); d = d > 1e8 ? v : smin(d, v, k); } return d; };
   },
-  coral(p, R, H, r) {
+  // two valves standing on their hinge; ribs open from the beak to the rim, growth lines cross them
+  fan(p, R, H, r) {
+    const n = Math.round(p.fN), T = Math.min(R, H * 0.5) * (0.3 + 0.36 * p.fThick), v = p.fVar, Z0 = H * 0.055, A = 1.16, h = v * 0.16 * (r() < 0.5 ? -1 : 1), am = T * (0.03 + 0.13 * p.fSpread), sq = 1.7 - 1.05 * p.fBlend, L = []; let z = 0.32; while (z < 0.99) { L.push([z, 0.4 + 0.6 * r()]); z += (0.05 + 0.1 * (1 - z)) * (0.7 + 0.8 * r()); }
+    const W = Array.from({ length: n + 1 }, (_, i) => i / n + (i && i < n ? 0.35 * v * (r() - 0.5) / n : 0)); // ribs of slightly different width
+    const val = (x, y, z) => {
+      const X = x / R - h * sstep(0.1, 1, z / H) * 0.5, Zz = (z - Z0) / (H - Z0), rho = hyp(X, Zz * 1.9), th = Math.atan2(X, Math.max(-0.35, Zz) * 1.9), u = clamp((th + A) / (2 * A), 0, 1); let i = Math.min(n - 1, Math.floor(u * n)); while (i > 0 && u < W[i]) i--; while (i < n - 1 && u > W[i + 1]) i++; const f = clamp((u - W[i]) / (W[i + 1] - W[i]), 0, 1), rb = Math.pow(Math.max(0, Math.sin(Math.PI * f)), sq);
+      const fl = sstep(0.02, 0.09, u) * sstep(0.98, 0.91, u), a = clamp(th / A, -1.2, 1.2), rim = (1.9 - 0.75 * a * a * Math.abs(a)) * (1 - 0.13 * sstep(0.75, 1, Math.abs(a))) * (1 + 0.02 * fl * (rb - 0.5) * (0.5 + p.fSpread)), q = rho / rim, qq = Math.min(q, 1.4); let gr = 0; for (const [e, w] of L) gr += w * sstep(e - 0.012, e, qq) * sstep(e + 0.055, e + 0.004, qq);
+      const beak = 1 + 0.12 * Math.exp(-(((qq - 0.22) / 0.2) ** 2)), t = T * beak * (0.45 + 0.55 * sstep(0, 0.42, qq)) + am * fl * (rb - 0.45) * sstep(0.05, 0.5, qq) + T * 0.018 * gr * fl; return Math.pow(Math.pow(q, 2.7) + Math.pow(Math.abs(y) / t, 2.1), 1 / 2.35) - 1; };
+    const e = 0.8, ear = (x, y, z) => ellip(x, y, z - H * 0.1, R * 0.52, T * 0.42, H * 0.1);
+    return (x, y, z) => { if (Math.abs(y) > T * 2.4 || z < -H * 0.25) return Math.max(Math.abs(y) - T * 1.6, -z - H * 0.2, 4); const c = val(x, y, z), g = hyp(val(x + e, y, z) - c, val(x, y + e, z) - c, val(x, y, z + e) - c) / e, d = clamp(c * 0.8 / Math.max(g, 0.45 / Math.max(R, H)), -T, Math.max(4, Math.abs(y) - T * 0.8, c * R * 0.35)); return smin(d, ear(x, y, z), T * 0.35); };
+  },
+  // a flat underside and heaps of billows: big ones first, smaller ones grow out of their upper sides
+  cloud(p, R, H, r) {
+    const n = Math.round(p.fN), v = p.fVar, k0 = Math.min(R, H * 0.6), k = k0 * (0.03 + 0.3 * p.fBlend * p.fBlend + 0.05 * p.fBlend), B = [], top = 0.25 + 0.6 * p.fSpread, pk = (r() - 0.5) * 0.7 * (0.4 + v);
+    for (let i = 0; i < n; i++) { const u = n < 2 ? 0 : Math.sin(Math.PI / 2 * (2 * i / (n - 1) - 1) * 0.86) / Math.sin(Math.PI * 0.43), e = Math.sqrt(Math.max(0, 1 - ((u - pk) / (1 + Math.abs(pk))) ** 2)), q = k0 * (0.3 + 0.26 * p.fThick) * (0.5 + 0.65 * e) * (1 + 0.5 * v * (r() - 0.5)), y = (i % 2 ? 1 : -1) * R * 0.12 * (0.5 + 0.8 * r()) * (0.4 + e); B.push([u * (R - q * 0.7), y, q * 0.62, q, 0]); const up = Math.round(2.6 * e * top * (0.7 + 0.5 * r()) + 0.2); let a = B[B.length - 1]; for (let j = 0; j < up; j++) { const s = a[3] * (0.97 - 0.16 * j - 0.2 * v * r()); a = [a[0] + (pk * R - a[0]) * 0.2 + a[3] * 0.7 * (r() - 0.5), a[1] * 0.4 + a[3] * 0.2 * (r() - 0.5), a[2] + a[3] * (0.75 + 0.35 * p.fSpread), s, 0]; B.push(a); } }
+    const M = B.length; for (let i = 0; i < M; i++) { const b = B[i], m = 3 + Math.round(1.5 * r() + 2 * v); for (let j = 0; j < m; j++) { const el = lerp(-0.15, Math.PI + 0.15, (j + 0.25 + 0.5 * r()) / m), q = b[3] * (0.42 + 0.26 * r()), d = b[3] * 0.72; B.push([b[0] + Math.cos(el) * d, b[1] * 0.6 + b[3] * 0.24 * (r() - 0.5), b[2] + Math.sin(el) * d, q, 1]); } for (const f of [-1, 1]) if (r() < 0.75) { const a = r() * TAU, d = b[3] * 0.34, q = b[3] * (0.5 + 0.2 * r()); B.push([b[0] + Math.cos(a) * d, b[1] + f * b[3] * 0.6, b[2] + Math.sin(a) * d + b[3] * 0.12, q, 1]); } }
+    const zt = Math.max(...B.map(b => b[2] + b[3])), sz = H / zt; return (x, y, z0) => { const z = z0 / sz; let d = FAR; for (const b of B) { const w = hyp(x - b[0], y - b[1], z - b[2]) - b[3], q = b[4] ? k * 0.6 : k; if (d > 1e8) d = w; else if (w < d + q) d = smin(d, w, q); } return d * Math.min(1, sz); };
+  },
+  coral(p, R, H, r) { if (p.fTaper > 0) return branches(p, R, H, r);
     const n = Math.round(p.fN), s = Math.min(R, H * 0.5), T = s * (0.07 + 0.17 * p.fThick) * Math.pow(8 / Math.max(5, n), 0.45), k = T * (0.25 + 1.3 * p.fBlend), F = [], tips = []; for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, a = i * GOLD + 0.7 * r(), o = Math.sqrt(t) * (R - T) * (0.55 + 0.5 * p.fSpread); tips.push([Math.cos(a) * o, Math.sin(a) * o, (H - T) * (1 - 0.4 * t * t - 0.4 * p.fVar * r()), T * (0.72 + 0.35 * r())]); }
     tips.forEach((q, i) => { const j = r(), m = [q[0] * (0.75 + 0.6 * j), q[1] * (0.75 + 0.6 * j), q[2] * (0.22 + 0.2 * r())], w = r() * TAU; F.push(tube(u => { const a = (1 - u) * (1 - u), b = 2 * u * (1 - u), c = u * u, l = Math.sin(Math.PI * u) * T * 0.7 * p.fVar; return [b * m[0] + c * q[0] + l * Math.cos(w + u * 5), b * m[1] + c * q[1] + l * Math.sin(w + u * 5), T * 0.6 + b * m[2] + c * q[2] - T * 0.6 * c, T * (1.4 - 1.05 * Math.min(1, u * 1.5)) * (1 - 0) + q[3] * Math.min(1, u * 1.5) * (0.85 + 0.25 * u)]; }, 22, false, 3)); });
     return (x, y, z) => { let d = FAR; for (const f of F) { const v = f(x, y, z, Math.min(d, 1e3) + k); d = d > 1e8 ? v : smin(d, v, k); } return d; };
@@ -1456,6 +1522,16 @@ const BODY = {
     return (x, y, z) => { const h = H * (1 - hv * (0.5 + 0.5 * Math.sin(x / R * 2.6 + p1)) * (0.6 + 0.4 * Math.sin(x / R * 5 + ph))), t = clamp(z / H, 0, 1); { const a = tn * (t - 0.4), c = Math.cos(a), s = Math.sin(a), q = x * c - y * s; y = x * s + y * c - R * 0.3 * p.fVar * Math.sin(t * 2.6 + ph) * (0.4 + 0.6 * t); x = q; } return smax(f(x, y, 0, 1e3) * 0.85 + T * 0.16 * Math.sin(Math.PI * t), (z - h) * 0.85, k); };
   },
 };
+// branches the way they grow: a thick foot that thins on the way up, side shoots, uneven swellings, and no two ends alike
+function branches(p, R, H, r) {
+  const n = Math.round(p.fN), w = p.fTaper, v = p.fVar, s = Math.min(R, H * 0.5), T = s * (0.07 + 0.17 * p.fThick) * Math.pow(8 / Math.max(5, n), 0.4), k = T * (0.2 + 1.2 * p.fBlend), F = [], N = Math.max(3, Math.ceil(n * 0.5)), gust = r() * TAU, M = [];
+  const grow = (A, D, len, r0, r1, bend, kind) => { const ph = r() * TAU, u1 = Math.abs(D[2]) < 0.9 ? unit3([-D[1], D[0], 0]) : [1, 0, 0], u2 = [D[1] * u1[2] - D[2] * u1[1], D[2] * u1[0] - D[0] * u1[2], D[0] * u1[1] - D[1] * u1[0]], sw = 0.24 * v * (0.5 + r()), pw = 0.75 + 0.5 * r();
+    const at = u => { const a = len * u, b = len * bend * u * u, c = len * sw * 0.45 * Math.sin(2.2 * u * Math.PI + ph) * sstep(0, 0.35, u); return [0, 1, 2].map(e => A[e] + D[e] * a + u1[e] * c + (e === 0 ? Math.cos(gust) * b * 0.5 : e === 1 ? Math.sin(gust) * b * 0.5 : Math.abs(b) * 0.35)); };
+    const rad = u => { let q = lerp(r0, r1, Math.pow(u, pw)) * (1 + 0.13 * v * Math.sin(u * 9 + ph * 2)); if (kind === 1) q *= 1 + 0.5 * w * Math.exp(-(((u - 1) / 0.13) ** 2)); if (kind === 2) q *= 1 - 0.55 * w * sstep(0.6, 1, u); return q; }; F.push(tube(u => [...at(u), rad(u)], 26, false, 3)); return { at, rad }; };
+  for (let i = 0; i < N; i++) { const t = (i + 0.35) / N, a = i * GOLD + 0.8 * v * r(), o = Math.sqrt(t) * (R - T) * (0.6 + 0.5 * p.fSpread), hh = (H - T) * (1 - 0.32 * t * t - 0.5 * v * r() * (i ? 1 : 0)), A = [Math.cos(a) * T * 0.5 * Math.sqrt(t), Math.sin(a) * T * 0.5 * Math.sqrt(t), T * 0.7], q = [Math.cos(a) * o - A[0], Math.sin(a) * o - A[1], hh - A[2]], len = hyp(...q), m = 1.15 - 0.45 * t + 0.35 * v * (r() - 0.5), kd = [0, 2, 1, 0, 2][Math.floor(r() * 5)]; M.push({ ...grow(A, q.map(e => e / len), len, T * (1 + 0.45 * w) * m, T * lerp(1, 0.42, w) * m, (i % 2 ? 1 : -1) * (0.18 + 0.3 * r()) * (0.4 + v), kd), len, a, m }); }
+  for (let i = 0; i < n - N; i++) { const b = M[i % M.length], u = 0.38 + 0.3 * r(), A = b.at(u), B = b.at(u + 0.05), D = unit3([0, 1, 2].map(e => B[e] - A[e])), sd = b.a + (r() < 0.5 ? -1 : 1) * (0.5 + 0.9 * r()), c = 0.55 + 0.35 * p.fSpread, d = unit3([D[0] + Math.cos(sd) * c, D[1] + Math.sin(sd) * c, D[2] + 0.35]), r0 = b.rad(u) * 0.86, len = Math.min(b.len * (1 - u) * (0.65 + 0.5 * r()), (H - A[2]) * 0.95); grow(A, d, len, r0, r0 * lerp(0.95, 0.5, w), 0.3 * (r() - 0.3), Math.floor(r() * 3)); }
+  return (x, y, z) => { let d = FAR; for (const f of F) { const e = f(x, y, z, Math.min(d, 1e3) + k); d = d > 1e8 ? e : smin(d, e, k); } return d; };
+}
 // a turned form (the silhouette editor) as a distance field, used when it is pierced
 function turnedBody(p) {
   const prof = FC.makeProfile(p), H = p.height, R = p.width / 2, M = 400, T = new Float64Array(M + 1); for (let i = 0; i <= M; i++) T[i] = prof(i / M) * R; const fld = FC.fieldOf(p), sec = sectionOf(p), dr = p.depthRatio, L = p.lean * H * 0.25, ld = p.leanDir * Math.PI / 180, ax = axisOf(p, H);
@@ -1464,7 +1540,7 @@ function turnedBody(p) {
 // the finished body field, fired mm: fitted to the size asked for, foot wide enough for the light fitting, tunnels, flat ground
 let FLD = { k: '', v: null };
 const FREE_KEYS = ['kind', 'fam', 'fN', 'fThick', 'fSpread', 'fBlend', 'fVar', 'fTwist', 'wander', 'holes', 'holeMm', 'holeTall', 'holeSoft', 'holeDir', 'seed', 'height', 'width', 'depthRatio', 'opening', 'lean', 'leanDir', 'spareHeight', 'shrink', 'rel'];
-const bodyKey = p => (p.kind === 'free' ? '' : JSON.stringify(Object.keys(FC.DEFAULTS).concat(['secA', 'secM', 'secB', 'secAmt', 'bend', 'sway', 'swayN', 'axisDir']).filter(k => !['name', 'clay', 'finish', 'moldMode', 'moldParts', 'moldMax', 'seamMode', 'seamRotation', 'draft', 'plasterWall', 'adapt', 'seamMarks'].includes(k)).map(k => p[k]))) + JSON.stringify(FREE_KEYS.map(k => p[k])) + JSON.stringify(touchesOf(p).filter(t => t.t === 'pierce'));
+const bodyKey = p => (p.kind === 'free' ? '' : JSON.stringify(Object.keys(FC.DEFAULTS).concat(['secA', 'secM', 'secB', 'secAmt', 'bend', 'sway', 'swayN', 'axisDir']).filter(k => !['name', 'clay', 'finish', 'moldMode', 'moldParts', 'moldMax', 'seamMode', 'seamRotation', 'draft', 'plasterWall', 'adapt', 'seamMarks'].includes(k)).map(k => p[k]))) + JSON.stringify(FREE_KEYS.map(k => p[k])) + (p.fTaper ? 'T' + p.fTaper : '') + JSON.stringify(touchesOf(p).filter(t => t.t === 'pierce'));
 function freeField(p) {
   const key = bodyKey(p); if (FLD.k === key) return FLD.v;
   const H = p.height, R = p.width / 2, k = 1 / (1 - p.shrink / 100), seed = p.seed || 1, rO = p.opening / 2, sd = seed * 17; let g, S = [1, 1, 1], C = [0, 0], area = 0;
@@ -1901,7 +1977,7 @@ function calm(g, D0, n, h) { const [nx, ny, nz] = n, sz = nx * ny, N = g.length,
 const PLUG = [4, 7, 12, 19, 28, 40], LVL = new Map(); // spots where a pocket still catches swell softly, a little more each time
 const hashOf = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h.toString(36); };
 const spotsOf = k => LVL.get(k) || SPOTS[hashOf(k)] || []; // the starting forms bring their softened places along
-let RFC = { k: '', v: null };
+let RFC = { k: '', v: null }; const SEAM = 0.5; // how far the walls of two mold parts melt into each other: no visible line on a smooth skin
 const lvKey = p => bodyKey(p) + [p.moldMode, p.moldParts, p.moldMax, p.seamRotation, p.draft].join();
 function relField(p) {
   const spots = spotsOf(lvKey(p)), raw = freeField(p), dirs = pullsOf(p).dirs, dr = clamp(p.draft, 0.5, 6), key = raw.key + 'R' + JSON.stringify(dirs) + dr + 'S' + spots.length + (spots.length ? spots[spots.length - 1].map(v => v.toFixed(2)) : ''); if (RFC.k === key) return RFC.v;
@@ -1916,10 +1992,12 @@ function relField(p) {
     } else { D = distances(G, n, h); melt(D, pocket, n, Math.max(1, Math.round(r3 / 2.5 / h)), 5); last = pass > 1; }
   }
   // where nothing was filled the drawn body stays as it is; elsewhere every pull keeps its own smooth wall, and the walls meet in a clean line
-  let add = 0; const on = new Uint8Array(N), Vs = Gs.map(g => { calm(g, D0, n, h); for (let q = 0; q < N; q++) { const e = g[q] - D0[q]; g[q] = e < -0.02 * h ? g[q] + (V[q] - D0[q]) * sstep(3.5 * h, 1.2 * h, Math.abs(D0[q])) : V[q]; } return g; });
-  for (let k = 3; k < nz - 3; k++) for (let j = 3; j < ny - 3; j++) for (let i = 3, q = k * sz + j * nx + 3; i < nx - 3; i++, q++) if (G[q] < D0[q] - 0.02 * h && G[q] < 3 * h && D0[q] > -3 * h) { if (V[q] > 0 && G[q] < 0 && k * h + o[2] > 0) add++; for (let c = -2; c <= 1; c++) for (let b = -2; b <= 1; b++) for (let a = -2; a <= 1; a++) on[q + c * sz + b * nx + a] = 1; }
+  let add = 0; const on = new Uint8Array(N), Vs = Gs.map(g => { calm(g, D0, n, h); for (let q = 0; q < N; q++) { const e = g[q] - D0[q]; g[q] = e < -0.008 * h ? lerp(V[q], g[q] + (V[q] - D0[q]) * sstep(3.5 * h, 1.2 * h, Math.abs(D0[q])), sstep(0.008 * h, 0.04 * h, -e)) : V[q]; } return g; });
+  for (let k = 3; k < nz - 3; k++) for (let j = 3; j < ny - 3; j++) for (let i = 3, q = k * sz + j * nx + 3; i < nx - 3; i++, q++) if (G[q] < D0[q] - 0.008 * h && G[q] < 3 * h && D0[q] > -3 * h) { if (V[q] > 0 && G[q] < 0 && k * h + o[2] > 0) add++; for (let c = -2; c <= 1; c++) for (let b = -2; b <= 1; b++) for (let a = -2; a <= 1; a++) on[q + c * sz + b * nx + a] = 1; }
+  // also where no single part finds the drawn body untouched: one wall is filled on this side, the other on that side
+  if (Vs.length < 9) { const c0 = new Uint8Array(N); for (const g of Vs) { const hit = new Uint8Array(N); for (let k = 3; k < nz - 3; k++) for (let j = 3; j < ny - 3; j++) for (let i = 3, q = k * sz + j * nx + 3; i < nx - 3; i++, q++) if (g[q] !== V[q] && Math.abs(D0[q]) < 3 * h) for (let c = -2; c <= 1; c++) for (let b = -2; b <= 1; b++) for (let a = -2; a <= 1; a++) hit[q + c * sz + b * nx + a] = 1; for (let q = 0; q < N; q++) c0[q] += hit[q]; } for (let q = 0; q < N; q++) if (c0[q] === Vs.length) on[q] = 1; }
   const who = new Uint8Array(N); for (let q = 0; q < N; q++) if (on[q]) { const lim = Math.min(G[q], 5 * h) - 4 * h; let m = 0; for (let e = 0; e < Vs.length; e++) if (Vs[e][q] >= lim) m |= 1 << e; who[q] = m || 255; }
-  const S0 = splineOf(V, o, n, h, f), Ss = Vs.map(v => splineOf(v, o, n, h, f)), S = (x, y, z) => { const i = Math.floor((x - o[0]) / h), j = Math.floor((y - o[1]) / h), k = Math.floor((z - o[2]) / h); if (i < 0 || j < 0 || k < 0 || i >= nx || j >= ny || k >= nz || !on[k * sz + j * nx + i]) return S0(x, y, z); const w = who[k * sz + j * nx + i]; let m = -1e9; for (let e = 0; e < Ss.length; e++) if (w >> e & 1) { const v = Ss[e](x, y, z); if (v > m) m = v; } return m; };
+  const S0 = splineOf(V, o, n, h, f), Ss = Vs.map(v => splineOf(v, o, n, h, f)), S = (x, y, z) => { const i = Math.floor((x - o[0]) / h), j = Math.floor((y - o[1]) / h), k = Math.floor((z - o[2]) / h); if (i < 0 || j < 0 || k < 0 || i >= nx || j >= ny || k >= nz || !on[k * sz + j * nx + i]) return S0(x, y, z); const w = who[k * sz + j * nx + i]; let m = -1e9, m2 = -1e9; for (let e = 0; e < Ss.length; e++) if (w >> e & 1) { const v = Ss[e](x, y, z); if (v > m) { m2 = m; m = v; } else if (v > m2) m2 = v; } if (m - m2 >= SEAM) return m; const d = m - m2, F0 = S0(x, y, z) - m; if (F0 < 1e-5) return m; const sk = SEAM * Math.tanh((6 * F0 + 3 * d / (1 + (d / (3 * F0)) ** 2)) / SEAM); return d < sk ? smax(m, m2, sk) : m; };
   // which walls stand at a point, for setting mesh corners exactly on the line where two of them meet
   const walls = (x, y, z, out) => { const i = Math.floor((x - o[0]) / h), j = Math.floor((y - o[1]) / h), k = Math.floor((z - o[2]) / h); if (z < 7 || i < 0 || j < 0 || k < 0 || i >= nx || j >= ny || k >= nz || !on[k * sz + j * nx + i]) return false; for (let e = 0; e < Ss.length; e++) out[e] = Ss[e](x, y, z); return true; };
   const fine = (x, y, z) => smax(S(x, y, z), -z, 5.5), v = { ...raw, f: fine, fine, mid: S, key, walls, area: 0, filled: add * h ** 3, dirs }; RFC = { k: key, v }; return v;
@@ -1930,10 +2008,10 @@ function setRidges(P, I, F, k0) {
   const A = new Float64Array(nd), B = [0, 1, 2].map(() => new Float64Array(nd)), hit = []; const E = [];
   for (let t = 0; t < I.length; t += 3) for (let e = 0; e < 3; e++) { const a = I[t + e], b = I[t + (e + 1) % 3]; if (a < b && W[a] >= 0 && W[b] >= 0 && W[a] !== W[b]) E.push([a, b]); }
   for (const [a, b] of E) { if (done[a] || done[b]) continue; const q = W[a], r = W[b], L = hyp(P[3 * a] - P[3 * b], P[3 * a + 1] - P[3 * b + 1], P[3 * a + 2] - P[3 * b + 2]); const X = [0, 1, 2].map(e => (P[3 * a + e] + P[3 * b + e]) / 2), X0 = X.slice(); let ok = true;
-    for (let it = 0; it < 6 && ok; it++) { if (!F.walls(...X, A)) { ok = false; break; } for (let e = 0; e < 3; e++) { const Y = X.slice(); Y[e] += 0.05; if (!F.walls(...Y, B[e])) ok = false; } if (!ok) break; const g = B.map(v => (v[q] - A[q]) / 0.05), h = B.map(v => (v[r] - A[r]) / 0.05), gg = g[0] ** 2 + g[1] ** 2 + g[2] ** 2, hh = h[0] ** 2 + h[1] ** 2 + h[2] ** 2, gh = g[0] * h[0] + g[1] * h[1] + g[2] * h[2], D = gg * hh - gh * gh; if (D < 1e-3 * gg * hh) { ok = 'thin'; break; } const l = (A[q] * hh - A[r] * gh) / D, m = (A[r] * gg - A[q] * gh) / D; for (let e = 0; e < 3; e++) X[e] -= l * g[e] + m * h[e]; }
-    if (ok !== true || hyp(X[0] - X0[0], X[1] - X0[1], X[2] - X0[2]) > 2.5 * L) { // a thin fin: climb to its crest instead
+    for (let it = 0; it < 6 && ok; it++) { if (!F.walls(...X, A)) { ok = false; break; } for (let e = 0; e < 3; e++) { const Y = X.slice(); Y[e] += 0.05; if (!F.walls(...Y, B[e])) ok = false; } if (!ok) break; const g = B.map(v => (v[q] - A[q]) / 0.05), h = B.map(v => (v[r] - A[r]) / 0.05), gg = g[0] ** 2 + g[1] ** 2 + g[2] ** 2, hh = h[0] ** 2 + h[1] ** 2 + h[2] ** 2, gh = g[0] * h[0] + g[1] * h[1] + g[2] * h[2], D = gg * hh - gh * gh; if (gh > 0 && D < 0.06 * gg * hh) { ok = null; break; } if (D < 1e-3 * gg * hh) { ok = 'thin'; break; } const l = (A[q] * hh - A[r] * gh) / D, m = (A[r] * gg - A[q] * gh) / D; for (let e = 0; e < 3; e++) X[e] -= l * g[e] + m * h[e]; }
+    if (ok === null) continue; if (ok !== true || hyp(X[0] - X0[0], X[1] - X0[1], X[2] - X0[2]) > 2.5 * L) { // a thin fin: climb to its crest instead
       ok = F.walls(...X0, A); for (let e = 0; e < 3; e++) { const Y = X0.slice(); Y[e] += 0.05; if (!F.walls(...Y, B[e])) ok = false; } if (ok) { const u = unit3(B.map(v => (v[q] - A[q]) / 0.05)), w = unit3(B.map(v => (v[r] - A[r]) / 0.05)), c = [0, 1, 2].map(e => u[e] + w[e]); if (hyp(...c) < 0.02) ok = false; else { const d = unit3(c); let s = 0; ok = false; for (; s < 6; s += 0.15) { for (let e = 0; e < 3; e++) X[e] = X0[e] + d[e] * s; if (!F.walls(...X, A)) break; if (Math.max(...A) >= 0) { ok = true; break; } } } } }
-    if (!ok) continue; const da = hyp(X[0] - P[3 * a], X[1] - P[3 * a + 1], X[2] - P[3 * a + 2]), db = hyp(X[0] - P[3 * b], X[1] - P[3 * b + 1], X[2] - P[3 * b + 2]), v = da < db ? a : b; done[v] = 1; for (let e = 0; e < 3; e++) P[3 * v + e] = X[e]; }
+    if (!ok) continue; for (let it = 0; it < 4; it++) { const c = F.mid(...X); if (Math.abs(c) < 0.002) break; const G = [0, 1, 2].map(e => { const Y = X.slice(); Y[e] += 0.05; return (F.mid(...Y) - c) / 0.05; }), l = G[0] ** 2 + G[1] ** 2 + G[2] ** 2; if (l < 0.02) break; const s = clamp(c / l, -0.5, 0.5); for (let e = 0; e < 3; e++) X[e] -= s * G[e]; } const da = hyp(X[0] - P[3 * a], X[1] - P[3 * a + 1], X[2] - P[3 * a + 2]), db = hyp(X[0] - P[3 * b], X[1] - P[3 * b + 1], X[2] - P[3 * b + 2]), v = da < db ? a : b; done[v] = 1; for (let e = 0; e < 3; e++) P[3 * v + e] = X[e]; }
 }
 function splineOf(V, o, n, h, far) {
   const nx = n[0], nxy = n[0] * n[1], ih = 1 / h; return (x, y, z) => {
@@ -2084,7 +2162,7 @@ function vary(parent, opt) {
   const p = OLDVARY(parent, opt), a = STR[opt.strength] || 0.7, vs = opt.vary || {}, r = rng(opt.series * 1013 + opt.index * 7919 + 17), J = Array.from({ length: 40 }, () => r() * 2 - 1), mv = (k, x, lo, hi) => { p[k] = +clamp((p[k] === undefined ? DEF[k] : p[k]) + x * a, lo, hi).toFixed(3); };
   p.touches = JSON.parse(JSON.stringify(parent.touches || [])); const free = parent.kind === 'free';
   if (free) for (const k of ['lean', 'leanDir']) p[k] = parent[k];
-  if (free) p.seed = vs.silhouette ? p.seed : parent.seed; if (vs.silhouette && free) { const F = FAMS[p.fam].n; p.fN = clamp(Math.round(p.fN + J[0] * a * 1.8), F[1], F[2]); mv('fThick', J[1] * 0.28, 0, 1); mv('fSpread', J[2] * 0.3, 0, 1); mv('fBlend', J[3] * 0.25, 0, 1); mv('wander', J[4] * 0.15, 0, 1); if (p.holes) { p.holes = clamp(Math.round(p.holes + J[5] * a), 1, 7); mv('holeMm', J[6] * 0.3 * p.holeMm, 10, 200); p.holeDir = Math.round(mod((p.holeDir || 0) + J[7] * 90 * a, 360)); } }
+  if (free) p.seed = vs.silhouette ? p.seed : parent.seed; if (vs.silhouette && free) { const F = FAMS[p.fam].n; p.fN = clamp(Math.round(p.fN + J[0] * a * 1.8), F[1], F[2]); mv('fThick', J[1] * 0.28, 0, 1); mv('fSpread', J[2] * 0.3, 0, 1); mv('fBlend', J[3] * 0.25, 0, 1); mv('wander', J[4] * 0.15, 0, 1); if (p.fTaper) mv('fTaper', J[23] * 0.25, 0.1, 1); if (p.holes) { p.holes = clamp(Math.round(p.holes + J[5] * a), 1, 7); mv('holeMm', J[6] * 0.3 * p.holeMm, 10, 200); p.holeDir = Math.round(mod((p.holeDir || 0) + J[7] * 90 * a, 360)); } }
   if (vs.silhouette && !free) { if (p.bend) mv('bend', J[8] * 25, -80, 80); if (p.sway) mv('sway', J[9] * 0.2, 0, 0.8); }
   if (vs.twist && free && p.fTwist) p.fTwist = Math.round(clamp(p.fTwist + J[10] * 90 * a, -360, 360)); if (vs.lean && free) { p.lean = clamp((p.lean || 0) + 0.12 * a * J[11], 0, 0.6); p.leanDir = Math.round(mod((p.leanDir || 0) + 120 * a * J[12], 360)); }
   if (vs.surface) for (const [q, o] of [['t1', 13], ['t2', 18]]) if (p[q] && p[q] !== 'none') { p[q + 'gap'] = +clamp(p[q + 'gap'] * (1 + 0.35 * a * J[o]), 2, 120).toFixed(1); p[q + 'mm'] = +clamp(p[q + 'mm'] * (1 + 0.35 * a * J[o + 1]), -30, 30).toFixed(2); mv(q + 'char', 0.25 * J[o + 2], 0, 1); mv(q + 'var', 0.25 * J[o + 3], 0, 1); }
@@ -2166,7 +2244,7 @@ const PRESETS = {
     'Hollow Tower': { ...N, height: 420, width: 170, profile: [.95, .92, .9, .88, .86, .84, .82], domeStart: .88, crown: 4, secA: 'square', secM: 'square', secB: 'square', twist: 70, irregular: 0, holes: 3, holeMm: 54, holeTall: 1.3, holeSoft: 14, seed: 5 },
   },
   Grown: {
-    'Sea Fingers': { ...N, kind: 'free', fam: 'coral', height: 300, width: 220, fN: 9, fThick: .45, fSpread: .5, fBlend: .5, fVar: .45, wander: .1, seed: 3 },
+    'Sea Fingers': { ...N, kind: 'free', fam: 'coral', height: 300, width: 220, fN: 11, fThick: .55, fSpread: .6, fBlend: .5, fVar: .55, fTaper: .75, wander: .1, seed: 12 },
     'Flame': { ...N, kind: 'free', fam: 'flame', height: 360, width: 210, fN: 5, fThick: .55, fSpread: .5, fBlend: .4, fVar: .5, seed: 3 },
     'Spiral Shell': { ...N, kind: 'free', fam: 'shell', height: 330, width: 200, fN: 5, fThick: .5, fSpread: .55, fBlend: .35, fVar: .2, t1: 'combed', t1gap: 7, t1mm: 1.1, t1char: .3, t1var: .3, seed: 4 },
     'Dreaming Limbs': { ...N, kind: 'free', fam: 'arp', height: 300, width: 220, fN: 4, fThick: .5, fSpread: .7, fBlend: .5, fVar: .5, wander: .25, seed: 9 },
@@ -2183,14 +2261,14 @@ const PRESETS = {
     'Swan': { ...N, height: 440, width: 170, profile: [.95, 1, .9, .7, .55, .5, .48], domeStart: .88, crown: 2.4, sway: .5, swayN: 1.1, irregular: .05, seed: 8 },
   },
   'Worked surfaces': {
-    'Labyrinth Egg': { ...N, height: 280, width: 200, profile: [.6, .86, 1, .98, .86, .7, .55], domeStart: .6, crown: 2, irregular: .05, t1: 'labyrinth', t1gap: 15, t1mm: 2.4, t1char: .5, seed: 15 },
+    'Labyrinth Egg': { ...N, height: 280, width: 200, profile: [.6, .86, 1, .98, .86, .7, .55], domeStart: .6, crown: 2, irregular: .05, t1: 'labyrinth', t1gap: 15, t1mm: 2.4, t1char: .5, t1calm: .7, seed: 21 },
     'Dune': { ...N, kind: 'free', fam: 'stone', height: 220, width: 260, fN: 3, fThick: .6, fSpread: .5, fBlend: .8, fVar: .4, wander: .3, t1: 'ripples', t1gap: 15, t1mm: 2.2, t1char: .7, seed: 21 },
     'Carved Gourd': { ...N, height: 330, width: 210, profile: [.8, 1, .95, .7, .55, .62, .6], domeStart: .82, crown: 2.2, irregular: 0, t1: 'gouges', t1gap: 13, t1mm: 1.8, t1char: .7, seed: 5 },
-    'Cracked Moon': { ...N, height: 230, width: 240, profile: [.7, .92, 1, .98, .9, .78, .68], domeStart: .5, crown: 2, irregular: .1, t1: 'crackle', t1gap: 28, t1mm: 2.2, t1char: .5, t1side: 1, t1dir: 310, seed: 9 },
+    'Cracked Moon': { ...N, height: 230, width: 240, profile: [.7, .92, 1, .98, .9, .78, .68], domeStart: .5, crown: 2, irregular: .1, t1: 'cracks', t1gap: 30, t1mm: 2.6, t1char: .5, t1var: .4, t1dir: 310, seed: 9 },
     'Barnacle Rock': { ...N, kind: 'free', fam: 'arp', height: 260, width: 230, fN: 3, fThick: .6, fSpread: .5, fBlend: .6, fVar: .5, t1: 'craters', t1gap: 15, t1mm: 3.4, t1char: .6, t1lo: .4, t1fade: .25, seed: 16 },
-    'Basket': { ...N, height: 260, width: 220, profile: [.75, .9, 1, 1, .92, .8, .7], domeStart: .74, crown: 2.6, irregular: 0, t1: 'woven', t1gap: 17, t1mm: 2.6, t1char: .4, t1var: .25, seed: 6 },
+    'Basket': { ...N, height: 260, width: 220, profile: [.75, .9, 1, 1, .92, .8, .7], domeStart: .74, crown: 2.6, irregular: 0, t1: 'basket', t1gap: 17, t1mm: 3.2, t1char: .5, t1var: .25, seed: 6 },
     'Old Bark': { ...N, height: 400, width: 170, profile: [.95, .85, .8, .82, .86, .84, .78], domeStart: .86, crown: 3, irregular: .2, detail: 2, bend: 16, t1: 'bark', t1gap: 17, t1mm: 3.6, t1char: .5, seed: 13 },
-    'Urchin': { ...N, height: 210, width: 230, profile: [.72, .93, 1, .98, .9, .76, .6], domeStart: .42, crown: 2, irregular: 0, t1: 'spikes', t1gap: 15, t1mm: 7, t1char: .5, t1var: .35, seed: 3 },
+    'Urchin': { ...N, height: 175, width: 240, profile: [.66, .9, 1, .99, .9, .76, .6], domeStart: .42, crown: 2, irregular: 0, t1: 'rows', t1gap: 14, t1mm: 4.5, t1char: .5, t1var: .25, seed: 3 },
     'Rock Bed': { ...N, height: 300, width: 220, profile: [.9, .95, 1, .95, .88, .8, .74], domeStart: .8, crown: 3, irregular: .3, detail: 2, secA: 'egg', secM: 'triangle', secB: 'bean', secAmt: .7, t1: 'strata', t1gap: 17, t1mm: 3.4, t1char: .6, seed: 18 },
   },
   Organic: {
@@ -2202,8 +2280,8 @@ const PRESETS = {
     'Tidal Lantern': { height: 360, width: 180, profile: [.6, .8, .95, 1, .95, .85, .75], domeStart: .82, crown: 2.8, lobes: 5, lobeDepth: .1, twist: 220, strata: 3, strataDepth: .03, seed: 3 },
     'Botanical Pod': { height: 280, width: 190, profile: [.55, .85, 1, .97, .85, .65, .45], domeStart: .62, crown: 1.6, lobes: 6, lobeDepth: .12, lobeSharp: 1.5, seed: 14 },
     'Biomorph Lamp': { height: 300, width: 200, profile: [.7, .9, .95, .82, .78, .85, .8], push: .25, pushDir: 30, pushHeight: .35, lean: .3, leanDir: 200, irregular: .25, bumps: 3, bumpHeight: .12, seed: 21 },
-    'Shell': { height: 260, width: 210, lobes: 1, lobeDepth: .2, lean: .3, leanDir: 90, twist: 120, irregular: .2, seed: 44 },
-    'Cloud': { height: 240, width: 260, depthRatio: .8, profile: [.6, .9, 1, 1, .95, .85, .75], domeStart: .55, bumps: 16, bumpSize: .26, bumpHeight: .16, irregular: .1, seed: 17 },
+    'Shell': { ...N, kind: 'free', fam: 'fan', height: 250, width: 270, fN: 15, fThick: .45, fSpread: .5, fBlend: .5, fVar: .4, wander: 0, seed: 4 },
+    'Cloud': { ...N, kind: 'free', fam: 'cloud', height: 210, width: 310, fN: 7, fThick: .5, fSpread: .35, fBlend: .3, fVar: .5, wander: 0, seed: 5 },
   },
   Geometric: {
     'Twisted Prism': { height: 300, width: 160, profile: [.85, .9, .95, .95, .92, .9, .88], domeStart: .88, crown: 4, sides: 6, facet: 1, twist: 60, irregular: 0, smoothness: .5 },
@@ -2310,9 +2388,9 @@ $('#name').addEventListener('change', e => { P.name = e.target.value.trim() || '
 const n1 = v => Math.abs(v) >= 10 ? Math.round(v * 10) / 10 : Math.round(v * 100) / 100, pct = v => Math.round(v * 100) + '%', deg = v => v + '°', is2 = () => P.eng === 2;
 const up2 = () => { if (P.eng !== 2) P = { ...P, ...JSON.parse(JSON.stringify(FS.DEF)), rel: 1, adapt: false }; }; // a design saved earlier moves to the new builder the first time a new tool is used
 const lay = q => [[q + 'gap', 'Size', 2, 90, .5, v => n1(v) + ' mm'], [q + 'mm', 'Relief', -20, 25, .1, v => v ? n1(v) + ' mm' + (v < 0 ? ' inward' : '') : 'flat'], [q + 'char', 'Character', 0, 1, .01, v => { const S = FS.SKINS[P[q]] || []; return v < .34 ? S[5] || 'soft' : v > .66 ? S[6] || 'crisp' : 'medium'; }], [q + 'var', 'Irregular', 0, 1, .01, v => v ? pct(v) : 'regular'], [q + 'stretch', 'Stretch', .3, 4, .05, v => v < .95 ? 'wide' : v > 1.05 ? 'tall ' + v.toFixed(1) + '×' : 'even'],
-  [q + 'lo', 'From', 0, .95, .01, v => v ? pct(v) + ' up' : 'the base'], [q + 'hi', 'To', .05, 1, .01, v => v < 1 ? pct(v) + ' up' : 'the top'], [q + 'fade', 'Edge', .02, .5, .01, v => v < .06 ? 'sharp' : v < .2 ? 'soft' : 'gradual'], [q + 'side', 'One side only', 0, 1, .01, v => v ? pct(v) : 'all around'], [q + 'dir', 'Which side', 0, 359, 1, deg]];
+  [q + 'lo', 'From', 0, .95, .01, v => v ? pct(v) + ' up' : 'the base'], [q + 'hi', 'To', .05, 1, .01, v => v < 1 ? pct(v) + ' up' : 'the top'], [q + 'fade', 'Edge', .02, .5, .01, v => v < .06 ? 'sharp' : v < .2 ? 'soft' : 'gradual'], [q + 'calm', 'Quiet places', 0, 1, .01, v => v ? pct(v) : 'none'], [q + 'side', 'One side only', 0, 1, .01, v => v ? pct(v) : 'all around'], [q + 'dir', 'Which side', 0, 359, 1, deg]];
 const SL2 = {
-  fam: [['fN', 'Parts', 0, 60, 1, v => v], ['fThick', 'Thickness', 0, 1, .01, pct], ['fSpread', 'Spread', 0, 1, .01, pct], ['fBlend', 'Softness', 0, 1, .01, pct], ['fVar', 'Unevenness', 0, 1, .01, v => v ? pct(v) : 'regular'], ['wander', 'Wandering', 0, 1, .01, v => v ? pct(v) : 'none'], ['fTwist', 'Twist', -360, 360, 1, deg]],
+  fam: [['fN', 'Parts', 0, 60, 1, v => v], ['fThick', 'Thickness', 0, 1, .01, pct], ['fSpread', 'Spread', 0, 1, .01, pct], ['fBlend', 'Softness', 0, 1, .01, pct], ['fTaper', 'Taper', 0, 1, .01, v => v ? pct(v) : 'even thickness'], ['fVar', 'Unevenness', 0, 1, .01, v => v ? pct(v) : 'regular'], ['wander', 'Wandering', 0, 1, .01, v => v ? pct(v) : 'none'], ['fTwist', 'Twist', -360, 360, 1, deg]],
   sec: [['secAmt', 'How strongly', 0, 1.6, .01, pct]],
   axis: [['bend', 'Bend', -110, 110, 1, v => v ? v + '°' : 'straight'], ['sway', 'Sway', 0, .8, .01, v => v ? pct(v) : 'none'], ['swayN', 'Sway curves', .5, 3, .1, v => v.toFixed(1)], ['axisDir', 'Towards', 0, 359, 1, deg]],
   holes: [['holes', 'Openings', 0, 7, 1, v => v || 'none'], ['holeMm', 'Opening width', 10, 200, 1, v => v + ' mm'], ['holeTall', 'Opening shape', .5, 3, .05, v => v < .9 ? 'wide' : v > 1.1 ? 'tall ' + v.toFixed(1) + '×' : 'round'], ['holeSoft', 'Soft edge', 3, 60, 1, v => v + ' mm'], ['holeDir', 'Direction', 0, 359, 1, deg]],
@@ -2329,10 +2407,10 @@ for (const [g, list] of Object.entries(SL2)) {
 }
 // families: a tap gives a good starting point of that family, a second tap another one
 const j2 = (a, b) => a + rnd() * (b - a), r01 = v => +v.toFixed(2);
-const FAM_TUNE = { stone: { fN: [2, 5] }, arp: { fN: [3, 6], fSpread: [.4, .8] }, cairn: { fN: [3, 6], fThick: [.1, .7], fVar: [.4, .9], wander: [0, .15] }, cut: { fN: [8, 18], fBlend: [.1, .45], wander: [0, .1] }, bubbles: { fN: [14, 40], fBlend: [.2, .6], fVar: [.3, .8] }, crystal: { fN: [3, 8], fBlend: [.08, .3], wander: [0, .02], fTwist: 0 }, ring: { fN: [1, 3] }, knot: { fN: [2, 5], fThick: [.4, .75] }, shell: { fN: [3, 6], fThick: [.4, .7], wander: [0, .1] }, spine: { fN: [4, 8], fVar: [.2, .7], wander: [0, .15] }, cage: { fN: [3, 5], fSpread: [.4, .8] }, coral: { fN: [5, 11], fThick: [.3, .6] }, flame: { fN: [3, 6], fThick: [.4, .7] }, ribbon: { fN: [2, 5], fThick: [.25, .55], fSpread: [.4, .7] } };
+const FAM_TUNE = { stone: { fN: [2, 5] }, arp: { fN: [3, 6], fSpread: [.4, .8] }, cairn: { fN: [3, 6], fThick: [.1, .7], fVar: [.4, .9], wander: [0, .15] }, cut: { fN: [8, 18], fBlend: [.1, .45], wander: [0, .1] }, bubbles: { fN: [14, 40], fBlend: [.2, .6], fVar: [.3, .8] }, crystal: { fN: [3, 8], fBlend: [.08, .3], wander: [0, .02], fTwist: 0 }, ring: { fN: [1, 3] }, knot: { fN: [2, 5], fThick: [.4, .75] }, shell: { fN: [3, 6], fThick: [.4, .7], wander: [0, .1] }, spine: { fN: [4, 8], fVar: [.2, .7], wander: [0, .15] }, cage: { fN: [3, 5], fSpread: [.4, .8] }, coral: { fN: [7, 13], fThick: [.4, .65], fSpread: [.4, .7], fVar: [.35, .65], fTaper: [.5, .95], wander: [0, .15], fTwist: 0 }, fan: { fN: [9, 24], fThick: [.3, .75], fSpread: [.3, .85], fBlend: [.25, .7], wander: [0, .06], fTwist: 0 }, cloud: { fN: [4, 8], fThick: [.4, .65], fSpread: [.2, .75], fBlend: [.15, .45], wander: [0, .06], fTwist: 0 }, flame: { fN: [3, 6], fThick: [.4, .7] }, ribbon: { fN: [2, 5], fThick: [.25, .55], fSpread: [.4, .7] } };
 function famStart(k) {
   const T = FAM_TUNE[k] || {}, pick = (q, a, b) => T[q] === 0 ? 0 : r01(j2(...(T[q] || [a, b])));
-  return { rel: 1, kind: 'free', fam: k, fN: Math.round(pick('fN', 2, 5)), fThick: pick('fThick', .35, .65), fSpread: pick('fSpread', .35, .7), fBlend: pick('fBlend', .3, .65), fVar: pick('fVar', .2, .6), wander: pick('wander', 0, .3), fTwist: T.fTwist === 0 || rnd() < .6 ? 0 : Math.round(j2(-140, 140)), lean: rnd() < .25 ? r01(j2(.05, .3)) : 0, leanDir: Math.floor(rnd() * 360), seed: 1 + Math.floor(rnd() * 98) };
+  return { rel: 1, kind: 'free', fam: k, fN: Math.round(pick('fN', 2, 5)), fThick: pick('fThick', .35, .65), fSpread: pick('fSpread', .35, .7), fBlend: pick('fBlend', .3, .65), fVar: pick('fVar', .2, .6), wander: pick('wander', 0, .3), fTaper: T.fTaper ? pick('fTaper') : 0, fTwist: T.fTwist === 0 || rnd() < .6 ? 0 : Math.round(j2(-140, 140)), lean: rnd() < .25 && k !== 'cloud' ? r01(j2(.05, .3)) : 0, leanDir: Math.floor(rnd() * 360), seed: 1 + Math.floor(rnd() * 98) };
 }
 $('#fams').innerHTML = `<button class="chip" data-v="round">Turned</button>` + Object.entries(FS.FAMS).map(([k, f]) => `<button class="chip" data-v="${k}">${f.label}</button>`).join('');
 document.querySelectorAll('#fams .chip').forEach(b => b.addEventListener('click', () => {
@@ -2345,19 +2423,19 @@ $('#secAll').addEventListener('click', () => { up2(); P.secA = P.secB = P.secM; 
 // surface patterns
 const SKG = {}; for (const [k, s] of Object.entries(FS.SKINS)) (SKG[s[1]] = SKG[s[1]] || []).push([k, s[0]]);
 const skinOpts = none => (none ? `<option value="none">${none}</option>` : '') + Object.entries(SKG).filter(([g]) => g).map(([g, l]) => `<optgroup label="${g}">${l.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</optgroup>`).join('');
-const skinStart = (q, k, f = Math.min(1.7, Math.max(.45, Math.sqrt(P.width * P.height) / 215))) => { const S = FS.SKINS[k]; return k === 'none' ? { [q]: k } : { [q]: k, [q + 'gap']: +(S[2] * f).toFixed(1), [q + 'mm']: +(S[3] * f).toFixed(1), [q + 'char']: S[4], [q + 'var']: .5, [q + 'stretch']: 1 }; };
+const skinStart = (q, k, f = Math.min(1.7, Math.max(.45, Math.sqrt(P.width * P.height) / 215))) => { const S = FS.SKINS[k]; return k === 'none' ? { [q]: k } : { [q]: k, [q + 'gap']: +(S[2] * f).toFixed(1), [q + 'mm']: +(S[3] * f).toFixed(1), [q + 'char']: S[4], [q + 'var']: .5, [q + 'stretch']: 1, ...(k === 'rows' || k === 'basket' ? { [q + 'var']: .25 } : k === 'cracks' && !P[q + 'side'] ? { [q + 'dir']: 310 } : {}) }; };
 $('#skins').innerHTML = Object.entries(SKG).map(([g, l]) => (g ? `<div class="grp">${g}</div>` : '') + '<div class="chips">' + l.map(([k, n]) => `<button class="chip" data-v="${k}">${n}</button>`).join('') + '</div>').join('');
 const setSkin = (q, k) => { up2(); if (P[q] === k) return; Object.assign(P, skinStart(q, k)); pushHistory(); syncUI(); change(q); };
 document.querySelectorAll('#skins .chip').forEach(b => b.addEventListener('click', () => setSkin('t1', b.dataset.v)));
 $('#sel-t2').innerHTML = skinOpts('None'); $('#sel-t2').addEventListener('change', e => { setSkin('t2', e.target.value); });
-$('#skinSwap').addEventListener('click', () => { up2(); const a = {}; for (const e of ['', 'gap', 'mm', 'char', 'stretch', 'var', 'lo', 'hi', 'fade', 'side', 'dir']) { a['t1' + e] = P['t2' + e]; a['t2' + e] = P['t1' + e]; } Object.assign(P, a); pushHistory(); syncUI(); change('t1'); });
+$('#skinSwap').addEventListener('click', () => { up2(); const a = {}; for (const e of ['', 'gap', 'mm', 'char', 'stretch', 'var', 'lo', 'hi', 'fade', 'side', 'dir', 'calm']) { a['t1' + e] = P['t2' + e]; a['t2' + e] = P['t1' + e]; } Object.assign(P, a); pushHistory(); syncUI(); change('t1'); });
 $('#skinSplit').addEventListener('click', () => { up2(); if (P.t2 === 'none') { const K = Object.keys(FS.SKINS).filter(k => k !== 'none' && k !== P.t1); Object.assign(P, skinStart('t2', K[Math.floor(rnd() * K.length)])); } const m = r01(j2(.35, .65)); P.t1lo = 0; P.t1hi = m; P.t2lo = m; P.t2hi = 1; P.t1fade = P.t2fade = .1; pushHistory(); syncUI(); change('t1'); });
 $('#skinRand').addEventListener('click', () => { up2(); randSkin(P); pushHistory(); syncUI(); change('t1'); reroll = () => $('#skinRand').click(); });
 function randSkin(f) {
-  const K = Object.keys(FS.SKINS).filter(k => k !== 'none' && (k !== 'facets' || f.kind !== 'free' || ['stone', 'arp', 'cut', 'cairn'].includes(f.fam))), pick = () => K[Math.floor(rnd() * K.length)], s = Math.min(1.7, Math.max(.45, Math.sqrt(f.width * f.height) / 215)) * j2(.7, 1.4);
-  for (const q of ['t1', 't2']) for (const e of ['', 'gap', 'mm', 'char', 'stretch', 'var', 'lo', 'hi', 'fade', 'side', 'dir']) f[q + e] = FS.DEF[q + e];
+  const K = Object.keys(FS.SKINS).filter(k => k !== 'none' && (f.kind === 'free' ? k !== 'rows' && k !== 'basket' : k !== 'woven') && (k !== 'facets' || f.kind !== 'free' || ['stone', 'arp', 'cut', 'cairn'].includes(f.fam))), pick = () => K[Math.floor(rnd() * K.length)], s = Math.min(1.7, Math.max(.45, Math.sqrt(f.width * f.height) / 215)) * j2(.7, 1.4);
+  for (const q of ['t1', 't2']) for (const e of ['', 'gap', 'mm', 'char', 'stretch', 'var', 'lo', 'hi', 'fade', 'side', 'dir', 'calm']) f[q + e] = FS.DEF[q + e];
   Object.assign(f, skinStart('t1', pick(), s)); f.t1char = r01(j2(.2, .8)); f.t1var = r01(j2(.15, .85)); if (rnd() < .3) f.t1stretch = r01(j2(.6, 2));
-  const m = rnd(); if (m < .2) { f.t1hi = r01(j2(.4, .75)); f.t1fade = r01(j2(.05, .3)); } else if (m < .4) { f.t1side = 1; f.t1dir = Math.floor(rnd() * 360); }
+  const m = rnd(); if (m < .2) { f.t1hi = r01(j2(.4, .75)); f.t1fade = r01(j2(.05, .3)); } else if (m < .4) { f.t1side = 1; f.t1dir = Math.floor(rnd() * 360); } else if (rnd() < .6 && !['rows', 'basket', 'cracks', 'throwing', 'facets'].includes(f.t1)) f.t1calm = r01(j2(.35, .85)); if (f.t1 === 'cracks') { f.t1side = 0; f.t1dir = Math.floor(rnd() * 360); }
   if (m < .3 && rnd() < .6) { Object.assign(f, skinStart('t2', pick(), s * .7)); f.t2lo = f.t1hi < 1 ? f.t1hi : r01(j2(.3, .6)); f.t2fade = f.t1fade; }
   return f;
 }
@@ -2365,7 +2443,7 @@ function randSkin(f) {
 function randomForm(k) {
   const F = Object.keys(FS.FAMS), S = Object.keys(FS.SECS); k = k || (rnd() < .4 ? 'round' : F[Math.floor(rnd() * F.length)]);
   let f, base;
-  if (k !== 'round') { f = { ...formFrom({}), ...famStart(k) }; f.height = Math.round(j2(200, 380) / 10) * 10; f.width = Math.round(Math.min(300, f.height * j2(.55, .95)) / 5) * 5; if (k === 'ribbon' || k === 'stone' && rnd() < .3) f.width = Math.round(f.height * .95); if (rnd() < .25 && k !== 'crystal') f.depthRatio = r01(j2(.65, .95)); base = FS.FAMS[k].label; if (k === 'stone' || ['arp', 'cairn', 'cut', 'bubbles'].includes(k) && rnd() < .18) { f.holes = 1 + Math.floor(rnd() * (k === 'stone' ? 4 : 2)); f.holeMm = Math.round(f.width * j2(.18, .4)); f.holeDir = Math.floor(rnd() * 360); f.holeTall = r01(j2(.8, 1.8)); } }
+  if (k !== 'round') { f = { ...formFrom({}), ...famStart(k) }; f.height = Math.round(j2(200, 380) / 10) * 10; f.width = Math.round(Math.min(300, f.height * j2(.55, .95)) / 5) * 5; if (k === 'ribbon' || k === 'stone' && rnd() < .3) f.width = Math.round(f.height * .95); if (k === 'fan') f.width = Math.round(f.height * j2(.85, 1.1) / 5) * 5; if (k === 'cloud') { f.width = Math.round(j2(220, 320) / 10) * 10; f.height = Math.round(f.width * j2(.6, .95) / 10) * 10; } if (rnd() < .25 && !['crystal', 'fan', 'cloud'].includes(k)) f.depthRatio = r01(j2(.65, .95)); base = FS.FAMS[k].label; if (k === 'stone' || ['arp', 'cairn', 'cut', 'bubbles'].includes(k) && rnd() < .18) { f.holes = 1 + Math.floor(rnd() * (k === 'stone' ? 4 : 2)); f.holeMm = Math.round(f.width * j2(.18, .4)); f.holeDir = Math.floor(rnd() * 360); f.holeTall = r01(j2(.8, 1.8)); } }
   else {
     const names = Object.values(PRESETS).flatMap(Object.keys).filter(n => presetParams(n).kind !== 'free'); base = names[Math.floor(rnd() * names.length)]; f = formFrom(presetParams(base)); const j = (v, a, lo, hi) => Math.min(hi, Math.max(lo, v + (rnd() * 2 - 1) * a));
     f.seed = 1 + Math.floor(rnd() * 98); f.profile = f.profile.map(v => j(v, .22, .3, 1.1)); f.twist = Math.round(j(f.twist, 120, -300, 300)); f.irregular = j(f.irregular, .2, 0, .5); f.lobeDepth = j(f.lobeDepth, .06, 0, .25); f.domeStart = j(f.domeStart, .15, .3, .92); f.crown = j(f.crown, .8, 1.4, 5);
@@ -2391,11 +2469,11 @@ function syncTools() {
   const on = is2(), F = on ? P : { ...FS.DEF, ...P, kind: 'round' }, fr = on && P.kind === 'free', pierced = on && FS.isFree(P); document.body.classList.toggle('eng2', on);
   document.querySelectorAll('[data-free]').forEach(e => e.hidden = !fr); document.querySelectorAll('[data-round]').forEach(e => e.hidden = fr); document.querySelectorAll('[data-seams]').forEach(e => e.hidden = pierced);
   document.querySelectorAll('#fams .chip').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === (fr ? P.fam : 'round')));
-  if (fr) { const A = FS.FAMS[P.fam] || FS.FAMS.stone, lab = { fN: A.n[0], fThick: A.thick, fSpread: A.spread, fBlend: A.blend }; for (const k in lab) $('#r2-' + k + ' label').textContent = lab[k]; $('#n-fN').min = A.n[1]; $('#n-fN').max = A.n[2]; }
+  if (fr) { const A = FS.FAMS[P.fam] || FS.FAMS.stone, lab = { fN: A.n[0], fThick: A.thick, fSpread: A.spread, fBlend: A.blend }; for (const k in lab) $('#r2-' + k + ' label').textContent = lab[k]; $('#n-fN').min = A.n[1]; $('#n-fN').max = A.n[2]; $('#r2-fTaper').hidden = P.fam !== 'coral'; }
   for (const k in inputs2) { const v = F[k] ?? FS.DEF[k]; inputs2[k].el.value = v; $('#no-' + k).textContent = inputs2[k].fmt(+v); }
   for (const k of ['secA', 'secM', 'secB']) $('#sel-' + k).value = F[k] || 'circle';
   document.querySelectorAll('#skins .chip').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === (F.t1 || 'none'))); $('#sel-t2').value = F.t2 || 'none';
-  for (const q of ['t1', 't2']) { const off = !F[q] || F[q] === 'none'; $('#s2-' + q).hidden = off; $('#r2-' + q + 'dir').hidden = !F[q + 'side']; $('#r2-' + q + 'fade').hidden = !(F[q + 'lo'] > 0 || F[q + 'hi'] < 1); }
+  for (const q of ['t1', 't2']) { const off = !F[q] || F[q] === 'none'; $('#s2-' + q).hidden = off; $('#r2-' + q + 'dir').hidden = !F[q + 'side'] && F[q] !== 'cracks'; $('#r2-' + q + 'calm').hidden = ['rows', 'basket', 'cracks'].includes(F[q]); $('#r2-' + q + 'fade').hidden = !(F[q + 'lo'] > 0 || F[q + 'hi'] < 1); }
   $('#skinSwap').hidden = F.t2 === 'none' || !F.t2; for (const k of ['holeMm', 'holeTall', 'holeSoft', 'holeDir']) $('#r2-' + k).hidden = !F.holes; $('#r2-swayN').hidden = !F.sway; $('#r2-axisDir').hidden = !F.sway && !F.bend;
   $('#adaptRow').hidden = pierced || !!P.rel; $('#relNote').hidden = !P.rel; if (typeof HAND !== 'undefined') syncHand();
 }
@@ -2410,6 +2488,23 @@ const orderText = a => a.order ? `Take the parts off in this order: ${a.order.ma
 const goodDesign = p => !!p && Array.isArray(p.profile);
 const partsText = a => `${a.parts || a.seams.N} parts`;
 const partsLong = a => { const top = a.dirs ? a.dirs.filter(d => d[2] > .9).length : 0, x = [(a.hasTop || top) && 'a top cap', a.hasBot && 'a base part'].filter(Boolean), n = a.seams.N - top; return x.length ? `${n} side parts + ${x.join(' + ')}` : `${n} parts`; };
+// the design on the table stays in this browser, so a refresh opens it again
+const NOW = 'formcast-now-v1'; let kept = false;
+function keepNow() { try { const t = JSON.stringify(P); if (t !== keepNow.t) { localStorage.setItem(NOW, t); keepNow.t = t; } } catch (e) { } }
+const keepSoon = () => { clearTimeout(keepNow.w); keepNow.w = setTimeout(keepNow, 250); };
+function soundDesign(p) { // whole, and made only of things this version knows
+  if (!goodDesign(p) || p.profile.length < 2 || !p.profile.every(Number.isFinite)) return false; const base = { ...formFrom({}), height: 300, width: 200 };
+  for (const k in base) if (k in p && k !== 'profile') { if (typeof base[k] === 'number' ? !Number.isFinite(p[k]) : typeof base[k] === 'string' && typeof p[k] !== 'string') return false; }
+  if (!(p.height > 0 && p.width > 0 && p.height < 2000 && p.width < 2000) || p.kind === 'free' && !FS.FAMS[p.fam]) return false;
+  for (const k of ['t1', 't2']) if (p[k] && !FS.SKINS[p[k]]) return false; for (const k of ['secA', 'secM', 'secB']) if (p[k] && !FS.SECS[p[k]]) return false;
+  return !p.touches || Array.isArray(p.touches) && p.touches.every(t => t && FS.TOUCH[t.t] && Array.isArray(t.pts) && t.pts.length && t.pts.every(q => Array.isArray(q) && q.every(Number.isFinite)));
+}
+const START = JSON.stringify(P);
+function reopen() { try { const t = localStorage.getItem(NOW), p = t && JSON.parse(t); if (p && soundDesign(p)) { P = loadDesign(p); kept = true; } } catch (e) { P = JSON.parse(START); kept = false; } }
+// a kept design that cannot be built gives way to the normal start
+function letGo() { if (!kept) return false; kept = false; P = JSON.parse(START); lastSnap = START; try { localStorage.removeItem(NOW); } catch (e) { } syncUI(); change('all'); return true; }
+for (const e of ['input', 'change', 'click', 'pointerup', 'keyup']) addEventListener(e, keepSoon);
+addEventListener('pagehide', keepNow); document.addEventListener('visibilitychange', () => { if (document.hidden) keepNow(); });
 // ---------- work by hand: pick a tool, then click or draw on the form ----------
 const HAND = { tool: null, sel: -1, set: {} }, DRAWS = ['press', 'pull', 'knife', 'rub', 'patch', 'pellet'];
 const handStart = t => { const S = Math.min(P.width, P.height * 1.2), d = { press: [.13, .06], pull: [.13, .11], pinch: [.17, .08], flat: [.22, .04], knife: [.016, .016], bite: [.2, .13], rub: [.18, 0], patch: [.2, .012], pellet: [.05, .04], pierce: [.11, 0] }[t]; return HAND.set[t] || { r: Math.max(t === 'knife' ? 1.5 : 4, +(S * d[0]).toFixed(1)), m: t === 'rub' ? 12 : t === 'pierce' ? 14 : Math.max(1, +(S * d[1]).toFixed(1)), a: t === 'pinch' ? 90 : 0, ...(t === 'patch' ? { tex: 'pebbles', g: +(S * .045).toFixed(1), c: .4 } : {}) }; };
@@ -2486,6 +2581,7 @@ $('#mutate').addEventListener('click', () => {
 
 // history
 const hist = [], fut = [];
+reopen();
 let lastSnap = JSON.stringify(P);
 function pushHistory() { const s = JSON.stringify(P); if (s === lastSnap) return; hist.push(lastSnap); if (hist.length > 80) hist.shift(); fut.length = 0; lastSnap = s; updUndo(); }
 function updUndo() { $('#undo').disabled = !hist.length; $('#redo').disabled = !fut.length; }
@@ -2592,7 +2688,7 @@ function fitCamera(force) {
 
 // ---------- update pipeline ----------
 let pending = false, analyzeTimer = 0;
-function change(what) { reroll = null; $('#oldNote').hidden = true; if (is2() && !P.rel && what !== 'all' && an && !needAnalyze && an.lockPct <= .05) P.rel = 1; if (what !== 'all' && P.variation && ['opening','spareHeight','shrink','mold','plasterWall','draft','moldMax','moldParts','seamRotation','lampGlow'].indexOf(what) < 0) { P.name = P.name + ' (edited)'; P.variation = undefined; $('#name').value = P.name; } if (what === 'shrink') syncClay(); needAnalyze = true; if (!pending) { pending = true; requestAnimationFrame(rebuild); } clearTimeout(analyzeTimer); analyzeTimer = setTimeout(runAnalysis, 260); }
+function change(what) { reroll = null; keepSoon(); $('#oldNote').hidden = true; if (is2() && !P.rel && what !== 'all' && an && !needAnalyze && an.lockPct <= .05) P.rel = 1; if (what !== 'all' && P.variation && ['opening','spareHeight','shrink','mold','plasterWall','draft','moldMax','moldParts','seamRotation','lampGlow'].indexOf(what) < 0) { P.name = P.name + ' (edited)'; P.variation = undefined; $('#name').value = P.name; } if (what === 'shrink') syncClay(); needAnalyze = true; if (!pending) { pending = true; requestAnimationFrame(rebuild); } clearTimeout(analyzeTimer); analyzeTimer = setTimeout(runAnalysis, 260); }
 function previewRes() { return [176, 190]; }
 const busy = t => { const b = $('#busy'); b.hidden = !t; if (t) b.textContent = t; };
 // many short line pieces as one mesh of thin sticks (parting lines of free forms)
@@ -2607,7 +2703,7 @@ const stuck = a => P.rel ? a.lockPct > 0 : a.lockPct >= .05, share = v => v >= .
 // an idea of the dice that does not come out perfectly clean is replaced by another one
 let reroll = null, rolls = 0;
 function rollAgain(a) { const g = reroll; reroll = null; if (!g || !P.rel || !(a.lockPct > 0) || rolls > 5 || !hist.length) { rolls = 0; return false; } rolls++; lastSnap = hist.pop(); P = JSON.parse(lastSnap); setTimeout(g, 0); return true; }
-const fail2 = e => { busy(); $('#dims').textContent = 'This form could not be built (' + e.message + '). Undo, or move the last slider back.'; };
+const fail2 = e => { busy(); if (letGo()) return; $('#dims').textContent = 'This form could not be built (' + e.message + '). Undo, or move the last slider back.'; };
 function quick2() {
   if (quickOn) { quickNext = true; return; } quickOn = true; const v = ver;
   ENG.call('quick', { p: P, n: 45000 }).then(({ f }) => { if (is2() && v > shownVer) { shownVer = v; form = f; showForm(null); updateDims(); updateOpening(); } }).catch(e => { if (v === ver) fail2(e); }).finally(() => { quickOn = false; if (quickNext) { quickNext = false; if (is2()) quick2(); } });
@@ -2619,7 +2715,7 @@ function full2() {
 function rebuild() {
   pending = false; if (!renderer) return; ver++;
   if (is2()) { quick2(); return; }
-  const [nc, nr] = previewRes(); form = FC.buildForm(P, nc, nr);
+  const [nc, nr] = previewRes(); try { form = FC.buildForm(P, nc, nr); } catch (e) { fail2(e); return; }
   // while dragging, show the raw form; the mold plan (and any filled undercuts) follows a moment later
   showForm(null); updateDims(); updateOpening();
 }
@@ -2901,17 +2997,25 @@ async function exportPictures(f, a, m, base) {
 const LK = 'formcast-library-v2';
 const libGet = () => { try { return JSON.parse(localStorage.getItem(LK) || '[]'); } catch (e) { return []; } };
 const libSet = v => { try { localStorage.setItem(LK, JSON.stringify(v)); } catch (e) { } };
+const GONE = []; // removed designs, for ten seconds: in the order they stood: { i: place, it: design }
 function renderLib() {
-  const items = libGet(), host = $('#lib'); host.textContent = '';
-  if (!items.length) { host.innerHTML = '<p class="note">No saved designs yet.</p>'; return; }
-  items.forEach((it, i) => {
-    const d = document.createElement('div'), s = document.createElement('span'); s.textContent = it.name + ' · ' + it.params.height + ' mm'; d.append(s);
+  const items = libGet(), host = $('#lib'), rows = items.map((it, i) => ({ it, i })); host.textContent = '';
+  if (!items.length && !GONE.length) { host.innerHTML = '<p class="note">No saved designs yet.</p>'; return; }
+  GONE.slice().reverse().forEach(g => rows.splice(g.i, 0, { g }));
+  rows.forEach(({ it, i, g }) => {
+    const d = document.createElement('div'), s = document.createElement('span'); d.append(s);
+    if (g) {
+      s.textContent = 'Removed ' + g.it.name; d.setAttribute('role', 'status'); const u = document.createElement('button'); u.textContent = 'Undo';
+      u.onclick = () => { clearTimeout(g.t); const p = GONE.indexOf(g); GONE.splice(p, 1); const v = libGet(); v.splice(g.i, 0, g.it); libSet(v); GONE.slice(p).forEach(o => o.i++); renderLib(); };
+      d.append(u); host.append(d); return;
+    }
+    s.textContent = it.name + ' · ' + it.params.height + ' mm';
     const o = document.createElement('button'); o.textContent = 'Open'; o.onclick = () => { P = loadDesign(it.params); pushHistory(); syncUI(); change('all'); };
-    const x = document.createElement('button'); x.textContent = 'Remove'; x.onclick = () => { const v = libGet(); v.splice(i, 1); libSet(v); renderLib(); };
+    const x = document.createElement('button'); x.textContent = 'Remove'; x.onclick = () => { const v = libGet(); v.splice(i, 1); libSet(v); const p = GONE.filter(q => q.i <= i).length, g = { i, it }; GONE.slice(p).forEach(q => q.i--); GONE.splice(p, 0, g); g.t = setTimeout(() => { GONE.splice(GONE.indexOf(g), 1); renderLib(); }, 10000); renderLib(); };
     d.append(o, x); host.append(d);
   });
 }
-$('#save').addEventListener('click', () => { const v = libGet(); v.unshift({ name: P.name, params: JSON.parse(JSON.stringify(P)) }); libSet(v.slice(0, 40)); renderLib(); });
+$('#save').addEventListener('click', () => { const v = libGet(); GONE.forEach(g => g.i++); v.unshift({ name: P.name, params: JSON.parse(JSON.stringify(P)) }); libSet(v.slice(0, 40)); renderLib(); });
 $('#importFile').addEventListener('change', async e => {
   const f = e.target.files[0]; if (!f) return;
   try { const j = JSON.parse(await f.text()); const p = j.params || j; if (!goodDesign(p)) throw 0; P = loadDesign(p); pushHistory(); syncUI(); change('all'); }

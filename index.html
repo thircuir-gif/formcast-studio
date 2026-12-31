@@ -890,7 +890,11 @@ function polygonize(f, box, h, opt = {}) {
         const i0 = a * sa + b * sb + c * sc, i1 = i0 + sb, i2 = i0 + sc, i3 = i0 + sb + sc;
         const s0 = V[i0] < 0, s1 = V[i1] < 0, s2 = V[i2] < 0, s3 = V[i3] < 0;
         if (s0 === s3 && s1 === s2 && s0 !== s1) {
-          let m = i0; for (const q of [i1, i2, i3]) if (Math.abs(V[q]) < Math.abs(V[m])) m = q;
+          // For an exported cavity only remove plaster. Flipping either
+          // sign can keep toggling the same corner between two pinch points.
+          let m = opt.cavity && !s0 ? i1 : i0;
+          for (const q of [i1, i2, i3])
+            if ((!opt.cavity || V[q] < 0) && Math.abs(V[q]) < Math.abs(V[m])) m = q;
           V[m] = V[m] < 0 ? 1e-4 * h : -1e-4 * h; changed++;
         }
       }
@@ -1539,7 +1543,7 @@ function turnedBody(p) {
 }
 // the finished body field, fired mm: fitted to the size asked for, foot wide enough for the light fitting, tunnels, flat ground
 let FLD = { k: '', v: null };
-const FREE_KEYS = ['kind', 'fam', 'fN', 'fThick', 'fSpread', 'fBlend', 'fVar', 'fTwist', 'wander', 'holes', 'holeMm', 'holeTall', 'holeSoft', 'holeDir', 'seed', 'height', 'width', 'depthRatio', 'opening', 'lean', 'leanDir', 'spareHeight', 'shrink', 'rel'];
+const FREE_KEYS = ['kind', 'fam', 'stoneWear', 'fN', 'fThick', 'fSpread', 'fBlend', 'fVar', 'fTwist', 'wander', 'holes', 'holeMm', 'holeTall', 'holeSoft', 'holeDir', 'seed', 'height', 'width', 'depthRatio', 'opening', 'lean', 'leanDir', 'spareHeight', 'shrink', 'rel'];
 const bodyKey = p => (p.kind === 'free' ? '' : JSON.stringify(Object.keys(FC.DEFAULTS).concat(['secA', 'secM', 'secB', 'secAmt', 'bend', 'sway', 'swayN', 'axisDir']).filter(k => !['name', 'clay', 'finish', 'moldMode', 'moldParts', 'moldMax', 'seamMode', 'seamRotation', 'draft', 'plasterWall', 'adapt', 'seamMarks'].includes(k)).map(k => p[k]))) + JSON.stringify(FREE_KEYS.map(k => p[k])) + (p.fTaper ? 'T' + p.fTaper : '') + JSON.stringify(touchesOf(p).filter(t => t.t === 'pierce'));
 function freeField(p) {
   const key = bodyKey(p); if (FLD.k === key) return FLD.v;
@@ -1556,7 +1560,11 @@ function freeField(p) {
   // tunnels
   const HL = [], rh = rng(seed * 91 + 7), n = Math.round(p.holes || 0), rm = p.holeMm / 2; for (let i = 0; i < n; i++) { const a = (p.holeDir || 0) * Math.PI / 180 + (p.rel ? (i % 2) * Math.PI / 2 + 0 * rh() : i ? i * 1.05 + 0.5 * (rh() - 0.5) : 0), t = n === 1 ? 0.56 : 0.32 + 0.44 * ((i * 0.618 + 0.3) % 1), tl = i ? 0.35 * (rh() - 0.5) * (p.rel ? 0 : 1) : 0, q = rm * (i ? 0.62 + 0.45 * rh() : 1); HL.push({ c: [n > 1 ? R * 0.18 * (rh() - 0.5) : 0, n > 1 ? R * 0.18 * (rh() - 0.5) : 0, Math.max(H * t, q * p.holeTall + 16)], d: [Math.cos(a) * Math.cos(tl), Math.sin(a) * Math.cos(tl), Math.sin(tl)], r: q, tall: p.holeTall, soft: p.holeSoft }); }
   for (const t of touchesOf(p)) if (t.t === 'pierce') { const q = t.pts[0]; HL.push({ c: [q[0] * R, q[1] * R, q[2] * H], d: unit3([q[3], q[4], q[5] * 0.6]), r: t.r, tall: 1, soft: Math.max(3, t.m) }); }
-  const tun = HL.map(h => { const d = h.d, u = unit3([-d[1], d[0], 0]), v = [d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2], d[0] * u[1] - d[1] * u[0]], a = h.r, b = h.r * h.tall, m = Math.min(1, b / a); return (x, y, z) => { const X = x - h.c[0], Y = y - h.c[1], Z = z - h.c[2], s = X * d[0] + Y * d[1] + Z * d[2], fl = 1 + 0.16 * Math.min(4, (s / R) ** 2), U = (X * u[0] + Y * u[1] + Z * u[2]) / fl, V = (X * v[0] + Y * v[1] + Z * v[2]) / fl, e = Math.sqrt((U / a) ** 2 + (V / b) ** 2); return (e - 1) * a * m * (e < 0.3 ? 1 : 1); }; });
+  // Ease the lower far edge of the first natural tunnel into the stone.
+  // Restrict the change to adding material, preserving the thin bridge.
+  const tun = HL.map((h, i) => { const wear = i === 0 && n && p.stoneWear && p.fam === 'stone'; const d = h.d, u = unit3([-d[1], d[0], 0]), v = [d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2], d[0] * u[1] - d[1] * u[0]], a = h.r, b = h.r * h.tall, m = Math.min(1, b / a); return (x, y, z) => { const X = x - h.c[0], Y = y - h.c[1], Z = z - h.c[2], s = X * d[0] + Y * d[1] + Z * d[2], fl = 1 + 0.16 * Math.min(4, (s / R) ** 2), U = (X * u[0] + Y * u[1] + Z * u[2]) / fl, V = (X * v[0] + Y * v[1] + Z * v[2]) / fl, e = Math.sqrt((U / a) ** 2 + (V / b) ** 2); const lip = wear ? Math.min(1.8, a * .055) * sstep(-.1, .85, s / R) *
+      sstep(-.5, .7, U / a) * (1 - sstep(-.6, .5, V / b)) : 0;
+    return (e - 1) * a * m + lip; }; });
   const f0 = (x, y, z) => { let d = smin(g(x, y, z), foot(x, y, z), fk); if (tun.length) { let t = tun[0](x, y, z), k = HL[0].soft; for (let i = 1; i < tun.length; i++) { t = smin(t, tun[i](x, y, z), Math.max(8, Math.min(k, HL[i].soft))); } d = smax(d, -t, k); } return d; }, f = (x, y, z) => smax(f0(x, y, z), -z, 5.5);
   const inHole = tun.length ? (x, y, z) => { let w = 1; for (const t of tun) w = Math.min(w, sstep(-1, 11, t(x, y, z) - 3)); return w; } : null;
   // widest circle the ground allows for the pour hole
@@ -2042,6 +2050,93 @@ function whole(lab, masks, adj, P, I) {
     if (!ch) break;
   }
 }
+// Relieve only triangles that fold through their neighbours during projection.
+// Use the actual Float32 print surface and recheck after every local correction.
+function unfoldSkin(P, I, retry = false) {
+  const nf = I.length / 3, box = new Float32Array(6 * nf), seen = new Uint32Array(nf);
+  const link = new Int32Array(4 * nf), face = new Uint32Array(link.length);
+  const grid = new Map(), bad = new Set();
+  function crosses(a, b) {
+    const v = 3 * I[b], j = 3 * I[b+1], k = 3 * I[b+2];
+    const x = P[v], y = P[v+1], z = P[v+2];
+    const ux = P[j]-x, uy = P[j+1]-y, uz = P[j+2]-z;
+    const vx = P[k]-x, vy = P[k+1]-y, vz = P[k+2]-z;
+    const nx = uy*vz-uz*vy, ny = uz*vx-ux*vz, nz = ux*vy-uy*vx;
+    const aa = nx*nx + ny*ny + nz*nz;
+    if (aa < 1e-20) return true;
+    let m = 3*I[a+2], d = (P[m]-x)*nx + (P[m+1]-y)*ny + (P[m+2]-z)*nz;
+    for (let i = a; i < a+3; i++) {
+      const n = 3*I[i], e = (P[n]-x)*nx + (P[n+1]-y)*ny + (P[n+2]-z)*nz;
+      if (d*e < 0 && Math.min(d*d,e*e) > aa*1e-16) {
+        const f = d/(d-e), dx = P[m]-x + (P[n]-P[m])*f, dy = P[m+1]-y + (P[n+1]-P[m+1])*f, dz = P[m+2]-z + (P[n+2]-P[m+2])*f;
+        const s = (dy*vz-dz*vy)*nx + (dz*vx-dx*vz)*ny + (dx*vy-dy*vx)*nz;
+        const t = (uy*dz-uz*dy)*nx + (uz*dx-ux*dz)*ny + (ux*dy-uy*dx)*nz;
+        if (Math.min(s,t,aa-s-t) > 1e-9*aa) return true;
+      }
+      d=e; m=n;
+    }
+    return false;
+  }
+  function find() {
+    let span = 0;
+    for (let t = 0; t < nf; t++) for (let k = 0; k < 3; k++) {
+      const a = P[3*I[3*t]+k], b = P[3*I[3*t+1]+k], c = P[3*I[3*t+2]+k];
+      box[6*t+k] = Math.min(a,b,c); box[6*t+k+3] = Math.max(a,b,c);
+      span += box[6*t+k+3] - box[6*t+k];
+    }
+    // Double the bucket width on unusually stretched meshes, never the arrays.
+    for (let step = Math.max(.01, span/nf); ; step *= 2) {
+      let used = 0;
+      grid.clear(); bad.clear(); seen.fill(0);
+      fill: for (let f = 0; f < nf; f++) {
+        const p = 6*f;
+        for (let x = Math.floor(box[p]/step); x <= box[p+3]/step; x++)
+        for (let y = Math.floor(box[p+1]/step); y <= box[p+4]/step; y++)
+        for (let z = Math.floor(box[p+2]/step); z <= box[p+5]/step; z++) {
+          if (++used >= link.length) break fill;
+          const key = (x*65536 + y)*65536 + z, first = grid.get(key) || 0;
+          for (let i = first; i; i = link[i]) {
+            const g = face[i], q = 6*g;
+            if (seen[g] === f+1) continue;
+            seen[g] = f+1;
+            if (box[p]>box[q+3] || box[p+1]>box[q+4] || box[p+2]>box[q+5] ||
+                box[q]>box[p+3] || box[q+1]>box[p+4] || box[q+2]>box[p+5]) continue;
+            // Independent indexed vertices can land at the very same
+            // exported coordinate after a pull correction. Separate them.
+            for (let j=3*f; j<3*f+3; j++) for (let k=3*g; k<3*g+3; k++) {
+              const a=3*I[j], b=3*I[k];
+              if (a!==b && P[a]===P[b] && P[a+1]===P[b+1] && P[a+2]===P[b+2]) {
+                bad.add(I[j]); bad.add(I[k]);
+              }
+            }
+            if (crosses(3*f,3*g) || crosses(3*g,3*f)) {
+              for (let k=0; k<3; k++) { bad.add(I[3*f+k]); bad.add(I[3*g+k]); }
+            }
+          }
+          face[used] = f; link[used] = first; grid.set(key, used);
+        }
+      }
+      if (used < link.length) break;
+    }
+  }
+  for (let n=0; n<=8; n++) {
+    find();
+    if (!bad.size) return n;
+    if (n===8 && retry) return -1;
+    if (n===8) throw Error('A fold still intersects the surface. Adjust the detail or choose another resolution.');
+    const sums = new Map();
+    for (const v of bad) sums.set(v,[0,0,0,0]);
+    for (let t=0; t<I.length; t+=3) for (let k=0; k<3; k++) {
+      const s = sums.get(I[t+k]);
+      if (!s) continue;
+      const j = 3*I[t+(k+1)%3];
+      for (let c=0; c<3; c++) s[c] += P[j+c];
+      s[3]++;
+    }
+    for (const [v,s] of sums) for (let k=0; k<3; k++) P[3*v+k] += .52 * (s[k]/s[3] - P[3*v+k]);
+  }
+}
+
 function settleOnce(f, r, guide) {
   const p = f.p, { I, N, P0, k } = f, dirs = f.F.dirs, nt = I.length / 3; f.plan = pullsOf(p);
   const masks = r.masks; let C;
@@ -2050,7 +2145,17 @@ function settleOnce(f, r, guide) {
   if (C.adj) whole(f.lab, masks, C.adj, f.B, I); const Sh = shares(f, f.lab); for (let t = 0; t < nt; t++) { const a = 3 * I[3 * t], b = 3 * I[3 * t + 1], c = 3 * I[3 * t + 2], B = f.B, e = 0.5 / 3, q = Sh.part((B[a] + B[b] + B[c]) / 3 + e * (N[a] + N[b] + N[c]), (B[a + 1] + B[b + 1] + B[c + 1]) / 3 + e * (N[a + 1] + N[b + 1] + N[c + 1]), (B[a + 2] + B[b + 2] + B[c + 2]) / 3 + e * (N[a + 2] + N[b + 2] + N[c + 2])); if (globalThis.DBG && !masks[q][t]) globalThis.DBG++; if (masks[q][t]) f.lab[t] = q; }
   const LINES = () => { if (!C.adj) return; C.lines = []; for (let t = 0; t < nt; t++) for (let e = 0; e < 3; e++) { const o = C.adj[3 * t + e]; if (o > t && f.lab[o] !== f.lab[t]) C.lines.push([I[3 * t + e], I[3 * t + (e + 1) % 3]]); } }; LINES();
   f.lab0 = f.lab; if (f.D) f.eased = easeFree(f, dirs, Math.max(1, Math.min(p.t1 === 'none' ? 99 : p.t1gap, p.t2 === 'none' ? 99 : p.t2gap) * 0.12));
-  finishFree(f, dirs); const V = f.mesh.positions.map((v, i) => v - f.B[i]), H = holdBack(f.B, V, I, f.lab, dirs), P = H.P; if (H.n) fillOut(P, I, dirs, 6, f.lab); H.bad = polish(P, I, f.lab, dirs, 0, true).out; LINES(); f.mesh.positions = P; let zt = 0; for (let i = 2; i < P.length; i += 3) if (P[i] > zt) zt = P[i]; f.H = zt; f.pole = [0, 0, zt];
+  finishFree(f, dirs); const V = f.mesh.positions.map((v, i) => v - f.B[i]), H = holdBack(f.B, V, I, f.lab, dirs), P = H.P; if (H.n) fillOut(P, I, dirs, 6, f.lab); H.bad = polish(P, I, f.lab, dirs, 0, true).out;
+  if (RZ.moldBlocks.exact) {
+    for (let pass = 0; pass < 3 && unfoldSkin(P, I); pass++) {
+      // A moved corner has to meet the same pull test as the rest of the skin.
+      const test = caught(P, I, f.lab, dirs, true);
+      H.bad = test.out;
+      if (!test.n || pass === 2) break;
+      H.bad = polish(P, I, f.lab, dirs, 0, true).out;
+    }
+  }
+  LINES(); f.mesh.positions = P; let zt = 0; for (let i = 2; i < P.length; i += 3) if (P[i] > zt) zt = P[i]; f.H = zt; f.pole = [0, 0, zt];
   const R = relReport(f, P, I, f.lab, dirs, H.bad), state = new Uint8Array(P.length / 3); for (let t = 0; t < nt; t++) { const s = R.cls[t] >= 200 ? 2 : R.cls[t] >= 100 ? 1 : 0; if (s) for (let e = 0; e < 3; e++) { const v = I[3 * t + e]; if (state[v] < s) state[v] = s; } }
   const n = dirs.length, raw = (f.plan.table.find(q => q.N === n) || { lock: 0 }).lock; f.dirs = dirs;
   f.rel = { table: f.plan.table, seams: { N: n, phi0: 0, psi: dirs.map(d => Math.atan2(d[1], d[0])), sig: [dirs.map((_, i) => i / n * TAU)] }, state, lockPct: R.lockPct, lowPct: R.lowPct, before: Math.max(raw, H.first, f.eased ? f.eased.first : 0), eased: true, added: 0, filled: f.F.filled, parts: n, cls: R.cls, dirs, lines: C.lines.map(([a, b]) => [[P[3 * a], P[3 * a + 1], P[3 * a + 2]], [P[3 * b], P[3 * b + 1], P[3 * b + 2]]]), hasTop: false, hasBot: false, caps: dirs.filter(d => d[2] > 0.9).length, branch: true, shares: Sh, trail: r.trail, body: r.first.toFixed(2) + '>' + r.left.toFixed(3) };
@@ -2128,27 +2233,75 @@ function shares(f, lab, skin) { // skin: the finished surface, where relief is d
 function crumbs(m) {
   const P = m.positions, I = m.indices, u = Int32Array.from({ length: P.length / 3 }, (_, i) => i), at = x => { while (u[x] !== x) x = u[x] = u[u[x]]; return x; }; for (let t = 0; t < I.length; t += 3) { u[at(I[t])] = at(I[t + 1]); u[at(I[t + 1])] = at(I[t + 2]); }
   const V = new Map(); for (let t = 0; t < I.length; t += 3) { const [a, b, c] = [3 * I[t], 3 * I[t + 1], 3 * I[t + 2]], r = at(I[t]); V.set(r, (V.get(r) || 0) + (P[a] * (P[b + 1] * P[c + 2] - P[b + 2] * P[c + 1]) - P[a + 1] * (P[b] * P[c + 2] - P[b + 2] * P[c]) + P[a + 2] * (P[b] * P[c + 1] - P[b + 1] * P[c])) / 6); } if (V.size < 2) return m;
-  const J = [], id = new Map(), Q = []; for (let t = 0; t < I.length; t += 3) if (Math.abs(V.get(at(I[t]))) > 300) for (let e = 0; e < 3; e++) { const v = I[t + e]; let k = id.get(v); if (k === undefined) { k = Q.length / 3; id.set(v, k); Q.push(P[3 * v], P[3 * v + 1], P[3 * v + 2]); } J.push(k); } return { ...m, positions: Float32Array.from(Q), indices: Uint32Array.from(J) };
+  // Two grid vertices can project to exactly the same Float32 position.
+  // Weld only such neighbours before testing the finished cavity topology.
+  const parent = Int32Array.from({ length: P.length / 3 }, (_, i) => i);
+  const root = i => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
+  for (let t = 0; t < I.length; t += 3) for (let e = 0; e < 3; e++) {
+    const a = I[t+e], b = I[t+(e+1)%3];
+    if (P[3*a] === P[3*b] && P[3*a+1] === P[3*b+1] && P[3*a+2] === P[3*b+2]) parent[root(b)] = root(a);
+  }
+  const J = new Uint32Array(I.length), id = new Int32Array(parent.length).fill(-1), Q = new Float32Array(P.length);
+  let ni = 0, np = 0;
+  for (let t = 0; t < I.length; t += 3) {
+    if (Math.abs(V.get(at(I[t]))) <= 300) continue;
+    const a = root(I[t]), b = root(I[t+1]), c = root(I[t+2]);
+    if (a === b || a === c || b === c) continue;
+    for (const v of [a,b,c]) {
+      if (id[v] < 0) {
+        id[v] = np / 3;
+        Q[np++] = P[3*v]; Q[np++] = P[3*v+1]; Q[np++] = P[3*v+2];
+      }
+      J[ni++] = id[v];
+    }
+  }
+  return { ...m, positions: Q.subarray(0, np), indices: J.subarray(0, ni) };
 }
-// a second try where a cut comes out with pinched edges
-function fewest(make, h) { let best = null, bc = 1e9; for (const q of [1, 0.97]) { const m = make(h * q), c = FC.checkClosed(m); if (c < bc) { best = m; bc = c; } if (c <= 8) break; } return best; }
+// Preserve the projected cavity if it closes. At a pinch try a one-sided
+// voxel correction, then an unprojected cut on the same bounded lattice.
+function checkedCavity(cut, h) {
+  for (const [scale, cavity, project] of [[1,false,1], [1,true,1], [1,true,0], [1.035,true,0]]) {
+    const m = crumbs(cut(h * scale, cavity, project));
+    if (!m.indices.length || FC.checkClosed(m)) continue;
+    if (unfoldSkin(m.positions, m.indices, true) >= 0) return m;
+  }
+  throw Error('A mold part has a pinched or folded edge. Try another resolution.');
+}
 // corners of a plaster part still behind the form, or behind a part that leaves later, step out from there or up, a few mm at most. left: mm2 that would still catch
-function stepOut(m, M, d) {
+function stepOut(m, M, d, reportOnly = false) {
   const P = m.positions, I = m.indices, nv = P.length / 3, { ex, ey, a0, b0, cell, gx, gy, top } = M, free = (i, j, w) => i < 0 || j < 0 || i >= gx || j >= gy || top[j * gx + i] <= w, wide = disc(7 / cell), tight = disc(0.45 / cell), rim = 0.5 / cell;
   const at = (x, y, z) => [(x * ex[0] + y * ex[1] + z * ex[2] - a0) / cell, (x * ey[0] + y * ey[1] + z * ey[2] - b0) / cell, x * d[0] + y * d[1] + z * d[2] + 0.3], go = (x, y, z, more) => { const [u, v, w] = at(x, y, z), i = Math.round(u), j = Math.round(v); if (tight.some(([a, b]) => free(i + a, j + b, w))) return null; const up = top[j * gx + i] - w + 0.35, lift = up < 4.5 && up > 0; for (const [a, b] of wide) if (lift && hyp(a, b) * cell > up) break; else if (free(i + a, j + b, w)) { const l = hyp(a, b) || 1, s = (l + more) / l * cell; return [0, 1, 2].map(e => (ex[e] * a + ey[e] * b) * s); } return lift ? d.map(v => v * up) : 0; };
   const mid = t => [0, 1, 2].map(e => (P[3 * I[t] + e] + P[3 * I[t + 1] + e] + P[3 * I[t + 2] + e]) / 3), moved = new Float32Array(nv); let left = 0;
   for (let it = 0; it < 16; it++) { const mv = new Map(), push = (v, q) => { const o = mv.get(v); if (!o || hyp(...q) > hyp(...o)) mv.set(v, q); };
     if (!it) for (let v = 0; v < nv; v++) { const q = go(P[3 * v], P[3 * v + 1], P[3 * v + 2], 0); if (q) push(v, q); }
     left = 0; for (let t = 0; t < I.length; t += 3) { const c = mid(t), q = go(...c, rim); if (q === null) continue; const a = 3 * I[t], b = 3 * I[t + 1], e = 3 * I[t + 2], n = cross3([P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]], [P[e] - P[a], P[e + 1] - P[a + 1], P[e + 2] - P[a + 2]]); left += hyp(...n) / 2; if (q) for (let g = 0; g < 3; g++) push(I[t + g], q); }
-    if (!left || it === 15) break; for (const [v, q] of mv) { const l = hyp(...q); if (moved[v] + l > 9) continue; moved[v] += l; for (let e = 0; e < 3; e++) P[3 * v + e] += q[e]; } }
+    if (reportOnly || !left || it === 15) break; for (const [v, q] of mv) { const l = hyp(...q); if (moved[v] + l > 9) continue; moved[v] += l; for (let e = 0; e < 3; e++) P[3 * v + e] += q[e]; } }
   return left;
 }
 // the parts, cut from a box around the form
+function cavityPitch(lo, hi, target) {
+  // Keep the scalar lattice below 4.5 million samples per pull.
+  let h = target;
+  for (;;) {
+    const samples = hi.reduce((n, x, i) => n * (Math.ceil((x - lo[i]) / h) + 5), 1);
+    if (samples <= 4500000) return h;
+    h *= 1.02 * Math.cbrt(samples / 4500000);
+  }
+}
 function releasedMold(f, an) {
-  const w = f.p.plasterWall, b = RZ.bounds(f.mesh), lo = b.mn.map(v => v - w), hi = b.mx.map(v => v + w), h = RZ.moldBlocks.exact ? clamp(f.H / 160, 2.4, 3.8) : Math.max(3, f.H / 95), skin = skinField(f), P = f.mesh.positions, out = []; let mv = 0; for (let i = 0; i < P.length; i++) if (P[i - i % 3 + 2] > 0) mv = Math.max(mv, Math.abs(P[i] - f.B[i])); if (mv > 0.4) an.shares = shares(f, f.lab, skin); const S = an.shares; lo[2] = -f.spareH + 0.01;
-  S.order.forEach((e, i) => { const g = (x, y, z) => { const box = Math.max(lo[0] - x, x - hi[0], lo[1] - y, y - hi[1], lo[2] - z, z - hi[2]); if (box > 6) return box; let v = box; const s = skin(x, y, z); if (s < -8) return Math.max(v, -s); for (let q = 0; q < i; q++) { const u = S.phi[q](x, y, z); if (u > v) v = u; } if (i < S.phi.length) v = Math.max(v, -S.phi[i](x, y, z)); return Math.max(v, -s); }, cut = q => RZ.polygonize(g, { mn: lo, mx: hi }, q, { project: 1 }), m = RZ.moldBlocks.exact ? fewest(q => crumbs(cut(q)), h) : crumbs(cut(h)), d = S.dirs[e];
+  const w = f.p.plasterWall, b = RZ.bounds(f.mesh), lo = b.mn.map(v => v - w), hi = b.mx.map(v => v + w), h = RZ.moldBlocks.exact ? cavityPitch(lo, hi, f.asked >= 1500000 ? 1.4 : f.asked >= 700000 ? 1.65 : 1.95) : Math.max(3, f.H / 95), skin = skinField(f), P = f.mesh.positions, out = []; let mv = 0; for (let i = 0; i < P.length; i++) if (P[i - i % 3 + 2] > 0) mv = Math.max(mv, Math.abs(P[i] - f.B[i])); if (mv > 0.4) an.shares = shares(f, f.lab, skin); const S = an.shares; lo[2] = -f.spareH + 0.01;
+  S.order.forEach((e, i) => { const g = (x, y, z) => { const box = Math.max(lo[0] - x, x - hi[0], lo[1] - y, y - hi[1], lo[2] - z, z - hi[2]); if (box > 6) return box; let v = box; const s = skin(x, y, z); if (s < -8) return Math.max(v, -s); for (let q = 0; q < i; q++) { const u = S.phi[q](x, y, z); if (u > v) v = u; } if (i < S.phi.length) v = Math.max(v, -S.phi[i](x, y, z)); return Math.max(v, -s); }, cut = (q, cavity = false, project = 1) => RZ.polygonize(g, { mn: lo, mx: hi }, q, { project, cavity }), m = RZ.moldBlocks.exact ? checkedCavity(cut, h) : crumbs(cut(h)), d = S.dirs[e];
     out[e] = { left: 0, positions: m.positions, indices: m.indices, pull: Math.atan2(d[1], d[0]), dir: d, name: (d[2] > 0.9 ? 'top cap' : 'part ' + (e + 1)), step: i + 1 }; });
-  S.order.forEach((e, i) => { const L = [f.mesh, ...S.order.slice(i + 1).map(u => out[u])], Q = new Float32Array(L.reduce((n, m) => n + m.positions.length, 0)), J = new Uint32Array(L.reduce((n, m) => n + m.indices.length, 0)); let a = 0, b = 0; for (const m of L) { Q.set(m.positions, a); for (let q = 0; q < m.indices.length; q++) J[b + q] = m.indices[q] + a / 3; a += m.positions.length; b += m.indices.length; } out[e].left = stepOut(out[e], tops(Q, J, S.dirs[e], 0.4), S.dirs[e]); }); return out;
+  S.order.forEach((e, i) => { const L = [f.mesh, ...S.order.slice(i + 1).map(u => out[u])], Q = new Float32Array(L.reduce((n, m) => n + m.positions.length, 0)), J = new Uint32Array(L.reduce((n, m) => n + m.indices.length, 0)); let a = 0, b = 0; for (const m of L) { Q.set(m.positions, a); for (let q = 0; q < m.indices.length; q++) J[b + q] = m.indices[q] + a / 3; a += m.positions.length; b += m.indices.length; } const check = tops(Q, J, S.dirs[e], 0.4), part = out[e];
+    part.left = stepOut(part, check, S.dirs[e]);
+    if (RZ.moldBlocks.exact) {
+      for (let pass = 0; pass < 3 && unfoldSkin(part.positions, part.indices); pass++) {
+        part.left = stepOut(part, check, S.dirs[e], pass === 2);
+        if (pass === 2) break;
+      }
+    }
+  });
+  return out;
 }
 
 // ---------- one call for both kinds ----------
@@ -2195,7 +2348,11 @@ const jobs = {
   make2({ p, res, mold }) {
     const r = RES[res] || RES.std; FS.probeTurned(FS.full(p)); if (!FS.isFree(FS.full(p))) { const f = built(p, r[1], r[0]), an = plan(f); if (catching(f, an)) { FS.asFree(FS.full(p)); return jobs.make2({ p, res, mold }); } const m = FS.formMesh(f); return { f: slimF(f, m), an: slimA(f, an, m), pieces: mold ? piecesOf(f, an, Math.max(24, Math.ceil(f.NC / an.seams.N) + 4), 1) : null }; }
     let g = built(p, PLAN, 0.3), an = plan(g); const f = built(p, r[1], r[0], false, g), m = own(FS.formMesh(f)); if (f.rel && f.rel.level !== an.level) { g = built(p, PLAN, 0.3); an = plan(g); } // the fine skin asked for more softening: the mold follows
-    const a = slimA(g, an, g.mesh), pieces = mold ? piecesOf(g, an, 0, 1) : null; if (f.rel) { a.lockPct = f.rel.lockPct; if (an.shares) a.order = an.shares.order.slice(); } return { f: slimF(f, m), an: a, pieces };
+    // Keep planning and seam overlays light. The cavity and pull checks must
+    // follow the corrected print mesh, with its own labels and release order.
+    const a = slimA(g, an, g.mesh), final = mold ? plan(f) : null;
+    const pieces = mold ? piecesOf(f, final, 0, 1) : null;
+    if (f.rel) { a.lockPct = f.rel.lockPct; if (f.rel.shares) a.order = f.rel.shares.order.slice(); } return { f: slimF(f, m), an: a, pieces };
   },
 };
 const pack = p => { const q = {}; for (const k in p) if (p[k] !== undefined) q[k] = p[k]; return JSON.parse(JSON.stringify(q)); };
@@ -2236,7 +2393,7 @@ const N = { eng: 2 };
 const PRESETS = {
   // ---- the new builder: open, grown and stacked bodies, cross-sections, worked surfaces ----
   Open: {
-    'Scholar Stone': { ...N, kind: 'free', fam: 'stone', height: 320, width: 220, fN: 4, fThick: .55, fSpread: .6, fBlend: .4, fVar: .6, wander: .3, holes: 5, holeMm: 62, holeTall: 1.3, holeSoft: 16, holeDir: 310, t1: 'erosion', t1gap: 46, t1mm: 5, t1char: .4, seed: 6 },
+    'Scholar Stone': { ...N, kind: 'free', fam: 'stone', stoneWear: true, height: 320, width: 220, fN: 4, fThick: .55, fSpread: .6, fBlend: .4, fVar: .6, wander: .3, holes: 5, holeMm: 62, holeTall: 1.3, holeSoft: 16, holeDir: 310, t1: 'erosion', t1gap: 46, t1mm: 5, t1char: .4, seed: 6 },
     'Moon Gate': { ...N, kind: 'free', fam: 'stone', height: 280, width: 270, depthRatio: .55, fN: 0, wander: .08, holes: 1, holeMm: 118, holeTall: 1, holeSoft: 34, holeDir: 90, seed: 2 },
     'Twin Rings': { ...N, kind: 'free', fam: 'ring', height: 340, width: 220, fN: 2, fThick: .42, fSpread: .35, fBlend: .5, fVar: .45, wander: .1, seed: 4 },
     'Soft Knot': { ...N, kind: 'free', fam: 'knot', height: 300, width: 240, fN: 3, fThick: .62, fSpread: .5, fBlend: .4, fVar: .35, seed: 3 },

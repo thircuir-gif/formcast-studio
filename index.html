@@ -879,9 +879,11 @@ function polygonize(f, box, h, opt = {}) {
   }
   // force the outer shell positive so the surface is closed
   for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (i === 0 || j === 0 || k === 0 || i === nx - 1 || j === ny - 1 || k === nz - 1) V[idx(i, j, k)] = Math.max(V[idx(i, j, k)], h);
-  // remove ambiguous (checkerboard) faces by nudging the corner closest to zero: keeps the mesh manifold
   let fixes = 0;
-  for (let pass = 0; pass < 16; pass++) {
+  // Preserve the original positive grid and sampling order. Its area controls
+  // all subdivision levels and even a small change can close a sculpted hole.
+  let retry = false;
+  if (!opt.cavity) for (let pass = 0; pass < 16; pass++) {
     let changed = 0;
     for (let ax = 0; ax < 3; ax++) {
       const sb = [1, nx, nx * ny][(ax + 1) % 3], sc = [1, nx, nx * ny][(ax + 2) % 3];
@@ -890,16 +892,46 @@ function polygonize(f, box, h, opt = {}) {
         const i0 = a * sa + b * sb + c * sc, i1 = i0 + sb, i2 = i0 + sc, i3 = i0 + sb + sc;
         const s0 = V[i0] < 0, s1 = V[i1] < 0, s2 = V[i2] < 0, s3 = V[i3] < 0;
         if (s0 === s3 && s1 === s2 && s0 !== s1) {
-          // For an exported cavity only remove plaster. Flipping either
-          // sign can keep toggling the same corner between two pinch points.
-          let m = opt.cavity && !s0 ? i1 : i0;
-          for (const q of [i1, i2, i3])
-            if ((!opt.cavity || V[q] < 0) && Math.abs(V[q]) < Math.abs(V[m])) m = q;
+          let m = i0;
+          for (const q of [i1, i2, i3]) if (Math.abs(V[q]) < Math.abs(V[m])) m = q;
           V[m] = V[m] < 0 ? 1e-4 * h : -1e-4 * h; changed++;
         }
       }
     }
     fixes += changed; if (!changed) break;
+    if (pass === 15) retry = true; // let sound() retry a pinched positive at a neighbouring pitch
+  }
+  // A surface-net cell must have a single fan. Alternating face signs make
+  // a four-way edge. Opposite isolated corners make two fans at one vertex.
+  // Remove the shallowest material sample, never add plaster to a cavity.
+  const zStep = nx * ny, offsets = [0,1,nx,nx+1,zStep,zStep+1,zStep+nx,zStep+nx+1];
+  function face(q, a, b) {
+    const inside = V[q] < 0;
+    if ((V[q+a] < 0) === inside || (V[q+b] < 0) === inside || (V[q+a+b] < 0) !== inside) return;
+    const u = inside ? q : q+a, v = inside ? q+a+b : q+b;
+    V[V[u] > V[v] ? u : v] = h * 0.03;
+    fixes++;
+  }
+  if (!opt.estimate && !retry) for (let pass = 0; ; pass++) {
+    const before = fixes;
+    for (let k = 0; k < nz-1; k++) for (let j = 0; j < ny-1; j++) {
+      const end = idx(nx-1, j, k);
+      for (let q = idx(0, j, k); q < end; q++) {
+        const inside = V[q] < 0;
+        if ((V[q+1] < 0) === inside && (V[q+nx] < 0) === inside && (V[q+zStep] < 0) === inside) continue;
+        face(q, 1, nx); face(q, 1, zStep); face(q, nx, zStep);
+        let mask = 0;
+        for (let c = 0; c < 8; c++) if (V[q+offsets[c]] < 0) mask |= 1 << c;
+        if (mask & 128) mask ^= 255;
+        if (mask !== 126 && mask !== 66 && mask !== 36 && mask !== 24) continue;
+        let m = -1;
+        for (const offset of offsets) if (V[q+offset] < 0 && (m < 0 || V[q+offset] > V[m])) m = q+offset;
+        V[m] = h * 0.03;
+        fixes++;
+      }
+    }
+    if (before === fixes) break;
+    if (pass >= 31) throw Error('The surface pinches at this grid spacing. Try another resolution.');
   }
   // vertices: one per mixed cell
   const cell = new Map(), P = [];
@@ -912,7 +944,7 @@ function polygonize(f, box, h, opt = {}) {
     let sx = 0, sy = 0, sz = 0, n = 0;
     for (const [a, b] of EDGES) {
       const va = cv[a], vb = cv[b]; if ((va < 0) === (vb < 0)) continue;
-      const t = va / (va - vb);
+      const t = opt.cavity ? Math.max(0.03, Math.min(0.97, va / (va - vb))) : va / (va - vb);
       sx += (a & 1) + ((b & 1) - (a & 1)) * t; sy += ((a >> 1) & 1) + (((b >> 1) & 1) - ((a >> 1) & 1)) * t; sz += (a >> 2) + ((b >> 2) - (a >> 2)) * t; n++;
     }
     cell.set(idx(i, j, k), P.length / 3);
@@ -939,10 +971,20 @@ function polygonize(f, box, h, opt = {}) {
   }
   // project vertices onto the zero set (keeps the true smooth surface, not the grid)
   const iters = opt.project === undefined ? 2 : opt.project, e = Math.min(0.1, h * 0.05);
+  // Keep projected vertices inside their original cells. Unconstrained
+  // Newton steps can jump to the opposite side of a narrow crease.
+  function project(x, delta, origin) {
+    if (!opt.cavity) return x - delta;
+    const lo = origin + Math.floor((x - origin) / h) * h;
+    return Math.max(lo + h * 0.01, Math.min(lo + h * 0.99, x - delta));
+  }
   for (let it = 0; it < iters; it++) for (let v = 0; v < P.length; v += 3) {
     const x = P[v], y = P[v + 1], z = P[v + 2], d = f(x, y, z), gx = (f(x + e, y, z) - d) / e, gy = (f(x, y + e, z) - d) / e, gz = (f(x, y, z + e) - d) / e, g2 = gx * gx + gy * gy + gz * gz; if (g2 < 1e-6) continue;
     let s = d / g2; const mag = Math.abs(d) / Math.sqrt(g2); if (mag > h * 0.7) s *= h * 0.7 / mag;
-    P[v] -= s * gx; P[v + 1] -= s * gy; P[v + 2] -= s * gz; evals += 7;
+    P[v] = project(x, s * gx, o[0]);
+    P[v+1] = project(y, s * gy, o[1]);
+    P[v+2] = project(z, s * gz, o[2]);
+    evals += 4;
   }
   return { positions: new Float32Array(P), indices: new Uint32Array(I), h, evals, fixes, grid: [nx, ny, nz] };
 }
@@ -1030,7 +1072,7 @@ function moldBlocks(f, mesh, cls, dirs, wall, h, spare) {
       const side = Math.max(box, (other - mine) * gs * 2.5); if (spare) { const a = tri(FV, u, v, w); if (Math.abs(a) > gs * 2.5) return Math.max(side, -a); }
       return Math.max(side, -f(x, y, z));
     };
-    const cut = q => polygonize(g, { mn: bmn, mx: bmx }, q, { project: 1 }), m = moldBlocks.exact ? sound(cut, h) : cut(h);
+    const cut = q => polygonize(g, { mn: bmn, mx: bmx }, q, { project: 1, cavity: true }), m = moldBlocks.exact ? sound(cut, h) : cut(h);
     m.side = 'part ' + (p + 1); m.dir = d; m.part = p; out.push(m);
   });
   return { blocks: out, size: [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]] };
@@ -1552,7 +1594,7 @@ function freeField(p) {
     const r = rng(seed * 57 + 13); for (let i = 0; i < 4; i++) r(); const b = (BODY[p.fam] || BODY.stone)(p, R, H, r), tw = p.fTwist * Math.PI / 180 / H, w = p.wander * Math.min(R, H * 0.5) * 0.5, L = Math.min(R, H * 0.5) * 1.25, ln = (p.lean || 0) * H * 0.3, ld = (p.leanDir || 0) * Math.PI / 180, lx = ln * Math.cos(ld), ly = ln * Math.sin(ld), sc = 1 / hyp(1, tw * R * 0.7) / (1 + 1.6 * w / L);
     const g0 = !tw && !w && !ln ? b : (x, y, z) => { const t = clamp(z / H, 0, 1.3); x -= lx * t * t; y -= ly * t * t; if (w) { const X = x / L, Y = y / L, Z = z / L, f = sstep(0, 0.3, t); x += w * f * vnoise(X, Y, Z, sd); y += w * f * vnoise(X, Y + 7, Z, sd + 1); z += w * 0.7 * f * vnoise(X + 5, Y, Z, sd + 2); } if (tw) { const a = -tw * z, c = Math.cos(a), s = Math.sin(a), q = x * c - y * s; y = x * s + y * c; x = q; } return b(x, y, z) * sc; };
     // measure, then scale so the piece has the height and width asked for
-    const e = Math.max(R, H / 2) * 0.5 + 10, m = RZ.polygonize((x, y, z) => Math.max(g0(x, y, z), -z - H * 0.4), { mn: [-R - e, -R - e, -H * 0.4 - 1], mx: [R + e, R + e, H + e] }, Math.max(4.5, Math.max(H, 2 * R) / 30), { project: 2 }), B = RZ.bounds(m), zd = Math.max(0, B.mn[2] + 0.055 * H), sx = B.mx[0] - B.mn[0], sy = B.mx[1] - B.mn[1], s = clamp(2 * R / Math.max(20, Math.max(sx, sy)), 0.4, 2.5); S = [s, s * (p.depthRatio || 1), clamp(H / Math.max(20, B.mx[2] - zd), 0.4, 2.5)];
+    const e = Math.max(R, H / 2) * 0.5 + 10, m = RZ.polygonize((x, y, z) => Math.max(g0(x, y, z), -z - H * 0.4), { mn: [-R - e, -R - e, -H * 0.4 - 1], mx: [R + e, R + e, H + e] }, Math.max(4.5, Math.max(H, 2 * R) / 30), { project: 2, estimate: true }), B = RZ.bounds(m), zd = Math.max(0, B.mn[2] + 0.055 * H), sx = B.mx[0] - B.mn[0], sy = B.mx[1] - B.mn[1], s = clamp(2 * R / Math.max(20, Math.max(sx, sy)), 0.4, 2.5); S = [s, s * (p.depthRatio || 1), clamp(H / Math.max(20, B.mx[2] - zd), 0.4, 2.5)];
     // stand it over the pour hole: where the foot is
     let fx = 0, fy = 0, fa = 0; const P = m.positions; for (let i = 0; i < P.length; i += 3) if (P[i + 2] > zd && P[i + 2] < zd + H * 0.07) { fx += P[i]; fy += P[i + 1]; fa++; } C = fa ? [fx / fa, fy / fa] : [0, 0]; area = areaOf(m) * S[2] * (S[0] + S[1]) / 2; const ms = Math.min(S[0], S[1], S[2]); g = (x, y, z) => g0(x / S[0] + C[0], y / S[1] + C[1], z / S[2] + zd) * ms;
   } else g = turnedBody(p);
@@ -1594,7 +1636,7 @@ function oneBody(m) { // a cut or an opening can leave crumbs hanging in the air
 function bodyMesh(p, n, raw) {
   const F = raw || !p.rel ? freeField(p) : relField(p), id = F.key + '|' + n; const hit = BMC.find(q => q.id === id); if (hit) return hit.m;
   const sp = p.spareHeight / F.k, body = n < 30000 ? (x, y, z) => smax(F.mid(x, y, z), -z, 5.5) : F.fine, all = (x, y, z) => { const c = hyp(x, y) - F.spareR, s = smax(c, -z - sp, 3), t = smax(s, z - 7, 1); return Math.min(body(x, y, z), t); };
-  const box = { mn: [F.box.mn[0], F.box.mn[1], -sp - 1], mx: F.box.mx }, D = Math.max(p.height, p.width), area = F.area || (F.area = areaOf(RZ.polygonize(all, box, Math.max(4.5, D / 30), { project: 1 })));
+  const box = { mn: [F.box.mn[0], F.box.mn[1], -sp - 1], mx: F.box.mx }, D = Math.max(p.height, p.width), area = F.area || (F.area = areaOf(RZ.polygonize(all, box, Math.max(4.5, D / 30), { project: 1, estimate: true })));
   let lv = 0; while (Math.sqrt(area * 4 ** lv / n) < (F.walls ? clamp(D / 110, 2, 3.4) : clamp(D / 60, 3, 6)) && lv < 5) lv++; const h = Math.max(F.walls ? 1 : 1.3, Math.sqrt(area * 4 ** lv / n)) , m0 = oneBody(RZ.sound(q => RZ.polygonize(all, box, q, { project: 3 }), h)); let P = m0.positions, I = m0.indices;
   const grad = (x, y, z, e, o) => { const a = all(x, y, z); o[0] = (all(x + e, y, z) - a) / e; o[1] = (all(x, y + e, z) - a) / e; o[2] = (all(x, y, z + e) - a) / e; return a; }, G = [0, 0, 0];
   for (let l = 0; l < lv; l++) {
@@ -2257,11 +2299,11 @@ function crumbs(m) {
   }
   return { ...m, positions: Q.subarray(0, np), indices: J.subarray(0, ni) };
 }
-// Preserve the projected cavity if it closes. At a pinch try a one-sided
-// voxel correction, then an unprojected cut on the same bounded lattice.
+// Use the projected plaster surface if it closes. Retry without projection
+// before reducing the resolution of this part.
 function checkedCavity(cut, h) {
-  for (const [scale, cavity, project] of [[1,false,1], [1,true,1], [1,true,0], [1.035,true,0]]) {
-    const m = crumbs(cut(h * scale, cavity, project));
+  for (const [scale, project] of [[1,1], [1,0], [1.035,0]]) {
+    const m = crumbs(cut(h * scale, true, project));
     if (!m.indices.length || FC.checkClosed(m)) continue;
     if (unfoldSkin(m.positions, m.indices, true) >= 0) return m;
   }
@@ -2290,7 +2332,7 @@ function cavityPitch(lo, hi, target) {
 }
 function releasedMold(f, an) {
   const w = f.p.plasterWall, b = RZ.bounds(f.mesh), lo = b.mn.map(v => v - w), hi = b.mx.map(v => v + w), h = RZ.moldBlocks.exact ? cavityPitch(lo, hi, f.asked >= 1500000 ? 1.4 : f.asked >= 700000 ? 1.65 : 1.95) : Math.max(3, f.H / 95), skin = skinField(f), P = f.mesh.positions, out = []; let mv = 0; for (let i = 0; i < P.length; i++) if (P[i - i % 3 + 2] > 0) mv = Math.max(mv, Math.abs(P[i] - f.B[i])); if (mv > 0.4) an.shares = shares(f, f.lab, skin); const S = an.shares; lo[2] = -f.spareH + 0.01;
-  S.order.forEach((e, i) => { const g = (x, y, z) => { const box = Math.max(lo[0] - x, x - hi[0], lo[1] - y, y - hi[1], lo[2] - z, z - hi[2]); if (box > 6) return box; let v = box; const s = skin(x, y, z); if (s < -8) return Math.max(v, -s); for (let q = 0; q < i; q++) { const u = S.phi[q](x, y, z); if (u > v) v = u; } if (i < S.phi.length) v = Math.max(v, -S.phi[i](x, y, z)); return Math.max(v, -s); }, cut = (q, cavity = false, project = 1) => RZ.polygonize(g, { mn: lo, mx: hi }, q, { project, cavity }), m = RZ.moldBlocks.exact ? checkedCavity(cut, h) : crumbs(cut(h)), d = S.dirs[e];
+  S.order.forEach((e, i) => { const g = (x, y, z) => { const box = Math.max(lo[0] - x, x - hi[0], lo[1] - y, y - hi[1], lo[2] - z, z - hi[2]); if (box > 6) return box; let v = box; const s = skin(x, y, z); if (s < -8) return Math.max(v, -s); for (let q = 0; q < i; q++) { const u = S.phi[q](x, y, z); if (u > v) v = u; } if (i < S.phi.length) v = Math.max(v, -S.phi[i](x, y, z)); return Math.max(v, -s); }, cut = (q, cavity = true, project = 1) => RZ.polygonize(g, { mn: lo, mx: hi }, q, { project, cavity }), m = RZ.moldBlocks.exact ? checkedCavity(cut, h) : crumbs(cut(h)), d = S.dirs[e];
     out[e] = { left: 0, positions: m.positions, indices: m.indices, pull: Math.atan2(d[1], d[0]), dir: d, name: (d[2] > 0.9 ? 'top cap' : 'part ' + (e + 1)), step: i + 1 }; });
   S.order.forEach((e, i) => { const L = [f.mesh, ...S.order.slice(i + 1).map(u => out[u])], Q = new Float32Array(L.reduce((n, m) => n + m.positions.length, 0)), J = new Uint32Array(L.reduce((n, m) => n + m.indices.length, 0)); let a = 0, b = 0; for (const m of L) { Q.set(m.positions, a); for (let q = 0; q < m.indices.length; q++) J[b + q] = m.indices[q] + a / 3; a += m.positions.length; b += m.indices.length; } const check = tops(Q, J, S.dirs[e], 0.4), part = out[e];
     part.left = stepOut(part, check, S.dirs[e]);
@@ -2464,7 +2506,7 @@ const FORM_KEYS = [...IRR_KEYS, 'seed', 'height', 'width', 'depthRatio', 'profil
 const presetParams = (name) => { for (const g in PRESETS) if (PRESETS[g][name]) return PRESETS[g][name]; };
 const formFrom = (o) => { const r = {}; FORM_KEYS.forEach(k => r[k] = k === 'profile' ? D.profile.slice() : D[k]); Object.assign(r, JSON.parse(JSON.stringify(FS.DEF)), { rel: 1 }, JSON.parse(JSON.stringify(o))); return r; };
 
-let P = { ...D, ...formFrom(presetParams('Scholar Stone')), name: 'Scholar Stone', preset: 'Scholar Stone', exportRes: 'std', lampGlow: .6 };
+let P = { ...D, ...formFrom(presetParams('Scholar Stone')), name: 'Scholar Stone', preset: 'Scholar Stone', exportRes: 'fine', lampGlow: .6 };
 let view = 'porcelain', lampOn = false;
 
 // ---------- sliders ----------
@@ -3261,7 +3303,7 @@ $('#serExport').addEventListener('click', async () => {
     for (let n = 0; n < list.length; n++) {
       const it = list[n], name = slug(it.variation.code);
       files[`${folder}/${name}-settings.json`] = fflate.strToU8(JSON.stringify({ formcast: 2, params: it }, null, 2));
-      if ($('#serStl').checked) { msg.innerHTML = `<p class="note">Building ${n + 1} of ${list.length}…</p>`; await new Promise(r => setTimeout(r, 15)); const f = it.eng === 2 ? await ENG.call('make', { p: it, res: 'std' }, 'main').then(q => { if (it.rel && q.an.lockPct > 0) { skipped.push(it.variation.code); return null; } return q.f; }) : FC.buildForm(it, 360, 380); if (it.eng !== 2 && it.seamMarks !== false) FC.analyze(f); if (f) files[`${folder}/${name}-positive.stl`] = FC.stl(FC.formMesh(f), it.name); }
+      if ($('#serStl').checked) { msg.innerHTML = `<p class="note">Building ${n + 1} of ${list.length}…</p>`; await new Promise(r => setTimeout(r, 15)); const res = P.exportRes || 'fine', grid = ({ std: [360, 380], fine: [540, 560], ultra: [720, 760] })[res]; const f = it.eng === 2 ? await ENG.call('make', { p: it, res }, 'main').then(q => { if (it.rel && q.an.lockPct > 0) { skipped.push(it.variation.code); return null; } return q.f; }) : FC.buildForm(it, ...grid); if (it.eng !== 2 && it.seamMarks !== false) FC.analyze(f); if (f) files[`${folder}/${name}-positive.stl`] = FC.stl(FC.formMesh(f), it.name); }
     }
     const zip = fflate.zipSync(files, { level: Object.values(files).reduce((t, f) => t + f.length, 0) > 8e7 ? 2 : 6 });
     if (!dl) { msg.innerHTML = '<div class="warn">Downloads are not available in this view. Open the page in claude.ai or the Claude app to save the file.</div>'; return; }
